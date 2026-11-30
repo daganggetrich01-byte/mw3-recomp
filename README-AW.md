@@ -339,15 +339,22 @@ start screen reads **ADD DLC · 2 MISSING**, and until they are all there
 
 **Advanced…** has each setting by itself, with a line under each: resolution
 scale, frame-rate limit (Auto, 30, 60, and 90 and 120 where the screen is
-that fast), sun shadows (Auto, On, Off), render multiplier, dynamic
-resolution and the graphics driver (the Turnip driver the app carries, or
-the phone's own). What you choose there is kept whatever the game measures,
-and makes the preset Custom. **Reset to automatic** puts them all back.
+that fast), sun shadows (Auto, On, Off), depth of field (On, Off), render
+multiplier, dynamic resolution and the graphics driver (the Turnip driver
+the app carries, or the phone's own). What you choose there is kept whatever
+the game measures, and makes the preset Custom. **Reset to automatic** puts
+them all back.
+
+**Depth of field** is the game's own blur of what is out of focus, on as on
+the Xbox 360. Aiming down a sight is where it shows most: what is near you
+(a wall or a plant beside the sight) goes soft while the sight and the
+distance stay sharp. Off takes it away (`r_dof_enable 0`), for a sharper
+picture when you aim, and gives the graphics chip a little time back.
 
 In a game, **Menu → Graphics** has the same. The preset, the frame-rate
-limit, sun shadows and the resolution scale change as you choose them.
-Render multiplier, dynamic resolution and graphics driver are marked `*`
-there: they take effect the next time the game starts.
+limit, sun shadows, depth of field and the resolution scale change as you
+choose them. Render multiplier, dynamic resolution and graphics driver are
+marked `*` there: they take effect the next time the game starts.
 
 **The performance counter** is the small line in the top left corner of the
 game: frames a second, the time one frame takes, and what holds the frame

@@ -1,0 +1,42 @@
+name: ios-survey
+on:
+  workflow_dispatch:
+
+jobs:
+  survey:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Terapkan patch fase 1
+        shell: bash
+        run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
+      - name: Survei kompilasi seluruh runtime
+        shell: bash
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          INC="-Iruntime -Iios/ci-stubs"
+          for d in third_party/*/include; do
+            if [ -d "$d" ]; then INC="$INC -I$d"; fi
+          done
+          ok=0
+          bad=0
+          : > survey.txt
+          while IFS= read -r f; do
+            if out=$(xcrun clang++ -target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=3 -w $INC "$f" 2>&1); then
+              ok=$((ok+1))
+            else
+              bad=$((bad+1))
+              echo "BERKAS: $f" >> survey.txt
+              echo "$out" | grep -E "error" | head -3 | sed 's/^/    /' >> survey.txt
+            fi
+          done < <(find runtime -name '*.cpp' -not -path 'runtime/android/*' | sort)
+          {
+            echo "## Hasil survei iOS"
+            echo "Lolos: $ok | Gagal: $bad"
+            echo '```'
+            cat survey.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat survey.txt

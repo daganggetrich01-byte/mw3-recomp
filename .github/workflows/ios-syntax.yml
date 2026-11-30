@@ -1,0 +1,35 @@
+name: ios-syntax
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Terapkan patch fase 1 ke kode terbaru
+        shell: bash
+        run: |
+          if ! git apply --3way --whitespace=nowarn ios/phase1-modified.patch; then
+            echo "Patch tidak cocok dengan kode terbaru; perlu dibuat ulang."
+            exit 1
+          fi
+          git status --short
+      - name: Kompilasi cabang Apple terhadap SDK iOS
+        shell: bash
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          status=0
+          for f in runtime/platform.cpp runtime/guest_memory.cpp runtime/crash.cpp runtime/online/steam_apple.cpp; do
+            echo "=================== $f"
+            if ! xcrun clang++ -target arm64-apple-ios16.0 -isysroot "$SDK" \
+                 -std=c++20 -fsyntax-only -Iruntime -Iios/ci-stubs \
+                 -Wall -Wno-unused-function -Wno-unused-variable "$f"; then
+              status=1
+            fi
+          done
+          exit $status

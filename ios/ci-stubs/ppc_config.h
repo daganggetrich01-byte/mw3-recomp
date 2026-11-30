@@ -1,0 +1,5 @@
+#pragma once
+#define PPC_IMAGE_BASE 0x82000000ull
+#define PPC_IMAGE_SIZE 0x00200000ull
+#define PPC_CODE_BASE 0x82000000ull
+#define PPC_CODE_SIZE 0x00100000ull

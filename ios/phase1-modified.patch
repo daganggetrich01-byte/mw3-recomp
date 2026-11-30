@@ -1,0 +1,457 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 100ac37..155d092 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -619,12 +619,19 @@ set_source_files_properties("${CMAKE_SOURCE_DIR}/runtime/version.cpp" PROPERTIES
+     "MW2_RELEASE_TAG=\"${MW2_RELEASE_TAG}\"")
+ # What the title's network calls reach (runtime/online/service.h). Every build
+ # has every backend, and the player chooses one as the game starts (MW2_NETWORK).
++# The Steam backend is desktop Linux and Windows (Flatpak namespaces, pidfd);
++# Apple builds link a stub that never starts, so the title falls back to lan.
++if(APPLE)
++    set(MW2_STEAM_SOURCE "${CMAKE_SOURCE_DIR}/runtime/online/steam_apple.cpp")
++else()
++    set(MW2_STEAM_SOURCE "${CMAKE_SOURCE_DIR}/runtime/online/steam.cpp")
++endif()
+ set(MW2_ONLINE_SOURCES
+     "${CMAKE_SOURCE_DIR}/runtime/online/service.cpp"
+     "${CMAKE_SOURCE_DIR}/runtime/online/players.cpp"
+     "${CMAKE_SOURCE_DIR}/runtime/online/lan.cpp"
+     "${CMAKE_SOURCE_DIR}/runtime/online/server.cpp"
+-    "${CMAKE_SOURCE_DIR}/runtime/online/steam.cpp"
++    "${MW2_STEAM_SOURCE}"
+     "${CMAKE_SOURCE_DIR}/runtime/online/demonware.cpp")
+ 
+ # On Android there is no process of ours to be the executable: the app's
+@@ -644,6 +651,10 @@ set(MW2_OUTPUT_NAME "${MW2_LIBRARY_NAME}")
+ set_target_properties(mw2 PROPERTIES OUTPUT_NAME "${MW2_OUTPUT_NAME}")
+ target_link_libraries(mw2 PRIVATE ppc_recomp)
+ target_compile_options(mw2 PRIVATE ${MW2_ARCH_OPTIONS})
++if(IOS)
++    include("${CMAKE_SOURCE_DIR}/cmake/ios.cmake")
++    mw2_ios_configure(mw2)
++endif()
+ if(MW2_X86_LEVEL STREQUAL "x86-64")
+     # Explicit baseline diagnostic builds use SIMDe's portable fallbacks.
+     set_property(SOURCE "${CMAKE_SOURCE_DIR}/runtime/cpu_level.cpp"
+diff --git a/runtime/crash.cpp b/runtime/crash.cpp
+index b16a06f..04fd6e2 100644
+--- a/runtime/crash.cpp
++++ b/runtime/crash.cpp
+@@ -211,7 +211,15 @@ namespace
+     {
+         // A write watchpoint takes the page's faults and steps over them; it is not
+         // the process dying, so it must be asked first.
+-        if (sig == SIGSEGV && watchpoint::HandleWrite(info, uctx)) return;
++#if defined(__APPLE__)
++        // Darwin reports a write to a page made read-only (mprotect) as SIGBUS
++        // on arm64, where Linux says SIGSEGV. The GPU's write watch lives on
++        // exactly that fault, so both signals are asked.
++        const bool memoryFault = sig == SIGSEGV || sig == SIGBUS;
++#else
++        const bool memoryFault = sig == SIGSEGV;
++#endif
++        if (memoryFault && watchpoint::HandleWrite(info, uctx)) return;
+         // A write to a page the GPU's shadow of guest memory watches.
+         //
+         // Any SIGSEGV, whatever the kernel calls it. Writing to a page the
+@@ -223,7 +231,7 @@ namespace
+         // watched write -- the event the watch exists for -- was taken for
+         // a crash. The watch checks the address and its own record of the
+         // page before it claims a fault, so asking it is safe.
+-        if (sig == SIGSEGV && gpu::watch::HandleFault(info->si_addr)) return;
++        if (memoryFault && gpu::watch::HandleFault(info->si_addr)) return;
+         if (sig == SIGTRAP && watchpoint::HandleStep(uctx)) return;
+ 
+         uint8_t* base = guest::Base();
+@@ -275,7 +283,7 @@ namespace
+         }
+         std::fflush(stderr);
+         DumpBacktrace("fault backtrace");
+-#if defined(__aarch64__)
++#if defined(__aarch64__) && !defined(__APPLE__)
+         // The unwinder often dies on the first host frame (no unwind tables
+         // where it matters), leaving the fault site unknown. The signal
+         // context names it exactly: host PC, thread, and registers. The PC
+@@ -363,6 +371,25 @@ namespace
+                 std::fflush(stderr);
+             }
+         }
++#elif defined(__aarch64__) && defined(__APPLE__)
++        // Darwin's context: no /proc/self/maps, and the registers live in
++        // uc_mcontext->__ss. The PC is read through Apple's accessor, which
++        // strips the pointer-authentication bits.
++        {
++            ucontext_t* uc = static_cast<ucontext_t*>(uctx);
++            const auto& ss = uc->uc_mcontext->__ss;
++            std::fprintf(stderr, "[E] fault host pc %016llX on thread %s\n",
++                         (unsigned long long)__darwin_arm_thread_state64_get_pc(ss), t_name ? t_name : "?");
++            for (int r = 0; r < 28; r += 2)
++                std::fprintf(stderr, "[E]   x%-2d %016llX  x%-2d %016llX\n",
++                             r, (unsigned long long)ss.__x[r], r + 1, (unsigned long long)ss.__x[r + 1]);
++            std::fprintf(stderr, "[E]   x28 %016llX  fp  %016llX\n",
++                         (unsigned long long)ss.__x[28], (unsigned long long)__darwin_arm_thread_state64_get_fp(ss));
++            std::fprintf(stderr, "[E]   lr  %016llX  sp  %016llX\n",
++                         (unsigned long long)__darwin_arm_thread_state64_get_lr(ss),
++                         (unsigned long long)__darwin_arm_thread_state64_get_sp(ss));
++            std::fflush(stderr);
++        }
+ #endif
+         EndOfFault(sig, info, uctx, false);
+     }
+diff --git a/runtime/guest_memory.cpp b/runtime/guest_memory.cpp
+index 190b5f2..0ae2676 100644
+--- a/runtime/guest_memory.cpp
++++ b/runtime/guest_memory.cpp
+@@ -23,6 +23,19 @@ static_assert(PPC_IMAGE_BASE + PPC_IMAGE_SIZE + PPC_CODE_SIZE * 2 <= guest::kHea
+ #  include <sys/mman.h>
+ #  include <unistd.h>
+ #  include <sys/syscall.h>
++#  if defined(__APPLE__)
++#    include <TargetConditionals.h>
++#    include <mach/mach.h>
++#    if TARGET_OS_IPHONE
++#      include <os/proc.h>
++#    endif
++#    ifndef MAP_ANONYMOUS
++#      define MAP_ANONYMOUS MAP_ANON
++#    endif
++#    ifndef MAP_NORESERVE
++#      define MAP_NORESERVE 0
++#    endif
++#  endif
+ #  include <cerrno>
+ #  include <cstdlib>
+ #  include <fcntl.h>
+@@ -156,18 +169,78 @@ namespace
+         // MAP_NORESERVE: address space only, pages allocated on touch.
+         g_base = (uint8_t*)mmap(nullptr, kSpace, PROT_READ | PROT_WRITE,
+                                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+-        if (g_base == MAP_FAILED) g_base = nullptr;
++        if (g_base == MAP_FAILED)
++        {
++            g_base = nullptr;
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++            LOGE("mmap of %llu bytes failed (errno %d), %zu MB available to the process. "
++                 "Are the memory entitlements signed in? (ios/mw3.entitlements)",
++                 (unsigned long long)kSpace, errno, size_t(os_proc_available_memory() >> 20));
++#endif
++        }
+         return g_base != nullptr;
+     }
+ 
++#if defined(__APPLE__)
++    // Darwin has no memfd_create. The bank is a Mach memory entry mapped into
++    // both windows: anonymous memory two mappings share, with no file behind
++    // it, so nothing is written to flash. (vm_map rather than mach_vm_map:
++    // the iOS SDK withholds the latter.)
++    bool MapPhysicalApertureMach(size_t size)
++    {
++        memory_object_size_t entrySize = size;
++        mach_port_t entry = MACH_PORT_NULL;
++        kern_return_t result = mach_make_memory_entry_64(mach_task_self(), &entrySize, 0,
++                                                         MAP_MEM_NAMED_CREATE | VM_PROT_READ | VM_PROT_WRITE,
++                                                         &entry, MACH_PORT_NULL);
++        if (result != KERN_SUCCESS || entrySize < size)
++        {
++            LOGW("mach_make_memory_entry_64 failed (%d)", int(result));
++            return false;
++        }
++        bool ok = true;
++        for (uint32_t window : { guest::kPhysicalBase, guest::kApertureBase })
++        {
++            vm_address_t address = vm_address_t(g_base + window);
++            result = vm_map(mach_task_self(), &address, size, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
++                            entry, 0, FALSE, VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE,
++                            VM_INHERIT_NONE);
++            if (result != KERN_SUCCESS || address != vm_address_t(g_base + window))
++            {
++                LOGW("vm_map of the physical bank at %08X failed (%d)", window, int(result));
++                ok = false;
++                break;
++            }
++        }
++        mach_port_deallocate(mach_task_self(), entry);
++        return ok;
++    }
++
++    // The fallback: an unlinked file in the app's temporary directory.
++    int OpenAppleBankFile()
++    {
++        const char* temporary = std::getenv("TMPDIR");
++        std::string path = std::string(temporary && *temporary ? temporary : "/tmp") + "/mw3-physical-XXXXXX";
++        const int fd = mkstemp(path.data());
++        if (fd < 0) return -1;
++        if (unlink(path.c_str()) != 0) { close(fd); return -1; }
++        return fd;
++    }
++#endif
++
+     // A file descriptor for the physical bank. memfd_create everywhere it is
+     // allowed; on an Android device whose seccomp policy refuses it, an
+     // unlinked file in the app's own cache does the same job -- what the two
+     // windows need is a descriptor two mappings can share, not a memfd.
+     int OpenBankDescriptor()
+     {
++#if defined(__APPLE__)
++        int fd = OpenAppleBankFile();
++        if (fd >= 0) return fd;
++#else
+         int fd = int(syscall(SYS_memfd_create, "mw2-physical", 0));
+         if (fd >= 0) return fd;
++#endif
+         // WSL 1 has shared file mappings but no memfd_create syscall.
+         // Unlink immediately: the descriptor and mappings alone own the bank.
+         if (errno == ENOSYS)
+@@ -200,6 +273,10 @@ namespace
+     bool MapPhysicalAperture()
+     {
+         const size_t size = size_t(guest::kPhysicalEnd - guest::kPhysicalBase);
++#if defined(__APPLE__)
++        if (MapPhysicalApertureMach(size)) return true;
++        LOGW("the physical bank falls back to an unlinked temporary file");
++#endif
+         const int fd = OpenBankDescriptor();
+         if (fd < 0) { LOGE("no descriptor for the physical bank"); return false; }
+         bool ok = ftruncate(fd, off_t(size)) == 0;
+diff --git a/runtime/platform.cpp b/runtime/platform.cpp
+index 05abfc3..d0be2aa 100644
+--- a/runtime/platform.cpp
++++ b/runtime/platform.cpp
+@@ -18,6 +18,15 @@
+ #include <cstring>
+ #include <ctime>
+ #include <dlfcn.h>
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#include <mach/mach.h>
++#include <pthread/qos.h>
++#include <sys/sysctl.h>
++#if TARGET_OS_IPHONE
++#include <os/proc.h>
++#endif
++#endif
+ // bionic has no execinfo.h: Android's unwinder is reached another way, and
+ // the backtrace below is written by hand there.
+ #if !defined(__ANDROID__)
+@@ -223,7 +232,7 @@ void* platform::Symbol(void* library, const char* name)
+     return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(library), name));
+ }
+ 
+-#else
++#elif !defined(__APPLE__)
+ 
+ void platform::Initialise() {}
+ uint32_t platform::ThreadId() { return uint32_t(gettid()); }
+@@ -651,4 +660,187 @@ void* platform::OpenLibrary(const char* path) { return dlopen(path, RTLD_NOW | R
+ void* platform::LoadedLibrary(const char* name) { return dlopen(name, RTLD_NOW | RTLD_NOLOAD); }
+ void* platform::Symbol(void* library, const char* name) { return dlsym(library, name); }
+ 
++#else   // __APPLE__: macOS and iOS
++
++namespace
++{
++    std::atomic<uint32_t> g_mainThread{ 0 };
++
++    uint32_t CurrentThread()
++    {
++        uint64_t id = 0;
++        pthread_threadid_np(nullptr, &id);
++        return uint32_t(id);
++    }
++}
++
++void platform::Initialise() {}
++uint32_t platform::ThreadId() { return CurrentThread(); }
++bool platform::IsMainThread() { return pthread_main_np() != 0; }
++
++void platform::SetThreadName(const char* name)
++{
++    char shortName[64];
++    std::snprintf(shortName, sizeof shortName, "%s", name);
++    pthread_setname_np(shortName);   // Darwin names only the calling thread
++}
++
++void platform::LowerThreadPriority() { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0); }
++void platform::IdleThreadPriority() { pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0); }
++
++// Darwin has no core affinity. The role becomes a quality-of-service class, which
++// is the scheduler's hint for performance against efficiency cores. It can be
++// set only on the calling thread, so another thread's id is left alone.
++void platform::SetThreadAffinity(ThreadAffinityRole role, uint32_t thread)
++{
++    if (thread != 0 && thread != CurrentThread()) return;
++    qos_class_t qos = QOS_CLASS_DEFAULT;
++    switch (role)
++    {
++    case ThreadAffinityRole::PrimeCore:       qos = QOS_CLASS_USER_INTERACTIVE; break;
++    case ThreadAffinityRole::PerformanceCore:
++    case ThreadAffinityRole::MainThread:      qos = QOS_CLASS_USER_INITIATED;   break;
++    case ThreadAffinityRole::WorkerCore:      qos = QOS_CLASS_UTILITY;          break;
++    case ThreadAffinityRole::SpareCore:       qos = QOS_CLASS_DEFAULT;          break;
++    case ThreadAffinityRole::Default:         return;
++    }
++    pthread_set_qos_class_self_np(qos, 0);
++}
++
++uint32_t platform::CoreCount(ThreadAffinityRole) { return 0; }
++
++void platform::NoteMainThread() { g_mainThread = ThreadId(); }
++
++void platform::PlaceMainThread()
++{
++    if (const uint32_t thread = g_mainThread.exchange(0))
++        SetThreadAffinity(ThreadAffinityRole::MainThread, thread);
++}
++
++void platform::PrintBacktrace(const char* why)
++{
++    void* frames[64];
++    const int n = backtrace(frames, 64);
++    std::fprintf(stderr, "\n[E] ---- %s (%d frames) ----\n", why, n);
++    std::fflush(stderr);
++    backtrace_symbols_fd(frames, n, 2);
++    std::fprintf(stderr, "[E] --------------------------------\n");
++    std::fflush(stderr);
++}
++
++namespace
++{
++    struct ThreadStart { void (*body)(void*); void* argument; const char* name; };
++
++    void* RunThread(void* raw)
++    {
++        ThreadStart start = *static_cast<ThreadStart*>(raw);
++        delete static_cast<ThreadStart*>(raw);
++        if (start.name) platform::SetThreadName(start.name);
++        start.body(start.argument);
++        return nullptr;
++    }
++}
++
++bool platform::StartThread(void (*body)(void*), void* argument, size_t stackBytes, const char* name)
++{
++    pthread_attr_t attributes;
++    if (pthread_attr_init(&attributes) != 0) return false;
++    pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
++    if (stackBytes)
++    {
++        const size_t page = size_t(sysconf(_SC_PAGESIZE));
++        size_t wanted = (stackBytes + page - 1) & ~(page - 1);
++        if (wanted < size_t(PTHREAD_STACK_MIN)) wanted = size_t(PTHREAD_STACK_MIN);
++        pthread_attr_setstacksize(&attributes, wanted);
++    }
++    auto* start = new ThreadStart{ body, argument, name };
++    pthread_t thread{};
++    const int made = pthread_create(&thread, &attributes, &RunThread, start);
++    pthread_attr_destroy(&attributes);
++    if (made != 0)
++    {
++        delete start;
++        pthread_t fallback{};
++        auto* retry = new ThreadStart{ body, argument, name };
++        if (pthread_create(&fallback, nullptr, &RunThread, retry) != 0)
++        {
++            delete retry;
++            return false;
++        }
++        pthread_detach(fallback);
++    }
++    return true;
++}
++
++// The clock is the thread's Mach port, shifted past 0 (which says there is none).
++uintptr_t platform::ThreadClock() { return uintptr_t(mach_thread_self()) + 1; }
++
++bool platform::ThreadTime(uintptr_t clock, uint64_t& nanoseconds)
++{
++    if (!clock) return false;
++    thread_basic_info_data_t info;
++    mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
++    if (thread_info(mach_port_t(clock - 1), THREAD_BASIC_INFO, thread_info_t(&info), &count) != KERN_SUCCESS)
++        return false;
++    nanoseconds = (uint64_t(info.user_time.seconds) + uint64_t(info.system_time.seconds)) * 1000000000ull +
++                  (uint64_t(info.user_time.microseconds) + uint64_t(info.system_time.microseconds)) * 1000ull;
++    return true;
++}
++
++bool platform::ThreadReadyTime(uint32_t, uint64_t&) { return false; }
++
++bool platform::ProcessorLoad(Load& load)
++{
++    timespec time;
++    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &time) != 0) return false;
++    load.process = uint64_t(time.tv_sec) * 1000000000ull + uint64_t(time.tv_nsec);
++    natural_t processors = 0;
++    processor_cpu_load_info_t cpu = nullptr;
++    mach_msg_type_number_t count = 0;
++    if (host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &processors,
++                            reinterpret_cast<processor_info_array_t*>(&cpu), &count) != KERN_SUCCESS)
++        return false;
++    uint64_t idle = 0, all = 0;
++    for (natural_t i = 0; i < processors; i++)
++    {
++        for (int state = 0; state < CPU_STATE_MAX; state++) all += cpu[i].cpu_ticks[state];
++        idle += cpu[i].cpu_ticks[CPU_STATE_IDLE];
++    }
++    vm_deallocate(mach_task_self(), vm_address_t(cpu), vm_size_t(count) * sizeof(integer_t));
++    const uint64_t tick = 1000000000ull / uint64_t(sysconf(_SC_CLK_TCK));
++    load.total = all * tick;
++    load.busy = (all - idle) * tick;
++    return true;
++}
++
++platform::Memory platform::MemoryState()
++{
++    Memory memory;
++    uint64_t installed = 0;
++    size_t length = sizeof installed;
++    if (sysctlbyname("hw.memsize", &installed, &length, nullptr, 0) == 0)
++        memory.installed = memory.usable = installed;
++#if TARGET_OS_IPHONE
++    memory.free = uint64_t(os_proc_available_memory());
++#else
++    vm_statistics64_data_t vm;
++    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
++    if (host_statistics64(mach_host_self(), HOST_VM_INFO64, host_info64_t(&vm), &count) == KERN_SUCCESS)
++        memory.free = (uint64_t(vm.free_count) + uint64_t(vm.inactive_count)) * uint64_t(vm_page_size);
++#endif
++    task_vm_info_data_t task;
++    mach_msg_type_number_t taskCount = TASK_VM_INFO_COUNT;
++    if (task_info(mach_task_self(), TASK_VM_INFO, task_info_t(&task), &taskCount) == KERN_SUCCESS)
++    {
++        memory.processCommitted = task.phys_footprint;
++        memory.processPeak = task.resident_size_peak;
++    }
++    return memory;
++}
++
++void* platform::OpenLibrary(const char* path) { return dlopen(path, RTLD_NOW | RTLD_LOCAL); }
++void* platform::LoadedLibrary(const char* name) { return dlopen(name, RTLD_NOW | RTLD_NOLOAD); }
++void* platform::Symbol(void* library, const char* name) { return dlsym(library, name); }
++
+ #endif
+diff --git a/runtime/signal_forward.h b/runtime/signal_forward.h
+index a171c93..df78a39 100644
+--- a/runtime/signal_forward.h
++++ b/runtime/signal_forward.h
+@@ -16,6 +16,7 @@
+ // runtime's report of it, and Android's record of a SEGV_ACCERR at a page
+ // boundary on the title's Database thread, which was only loading a level.
+ #include <csignal>
++#include <pthread.h>
+ #include <sys/syscall.h>
+ #include <unistd.h>
+ 
+@@ -45,6 +46,11 @@ namespace signal_forward
+     {
+         ToPrevious(before, sig, info, context);
+         sigaction(sig, &before, nullptr);
++#if defined(__APPLE__)
++        // Darwin has neither tgkill nor gettid; the calling thread is the target.
++        if (sent) pthread_kill(pthread_self(), sig);
++#else
+         if (sent) syscall(SYS_tgkill, getpid(), syscall(SYS_gettid), sig);
++#endif
+     }
+ }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- guest_memory.cpp reserves 4 GiB of address space and maps a 512 MB
+         physical bank twice; both need these. They are Apple Developer
+         Program capabilities: enable them on the App ID as well. -->
+    <key>com.apple.developer.kernel.increased-memory-limit</key>
+    <true/>
+    <key>com.apple.developer.kernel.extended-virtual-addressing</key>
+    <true/>
+    <!-- Debug runs from Xcode have a lower limit of their own. -->
+    <key>com.apple.developer.kernel.increased-debugging-memory-limit</key>
+    <true/>
+</dict>
+</plist>

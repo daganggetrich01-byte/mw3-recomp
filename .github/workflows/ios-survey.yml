@@ -12,7 +12,7 @@ jobs:
       - name: Terapkan patch fase 1
         shell: bash
         run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
-      - name: Survei kompilasi seluruh runtime (v4)
+      - name: Survei kompilasi seluruh runtime (v5)
         shell: bash
         run: |
           set +e
@@ -27,8 +27,6 @@ jobs:
             PPC_H=$(find "$RUNNER_TEMP/xr" -name ppc_context.h | head -1)
           fi
           PPC_DIR=$(dirname "$PPC_H")
-          GUARD=$(grep -m1 -E '^#ifndef' "$PPC_H" | awk '{print $2}')
-          if [ -z "$GUARD" ]; then GUARD=PPC_CONFIG_H_INCLUDED; fi
 
           VH=$(find . -path '*/vulkan/vulkan.h' -not -path './.git/*' | head -1)
           if [ -n "$VH" ]; then
@@ -46,15 +44,13 @@ jobs:
             SINC="$RUNNER_TEMP/simde/simde"
           fi
 
-          cat > "$STUBS/ppc_config.h" <<EOF
+          cat > "$STUBS/ppc_config.h" <<'EOF'
           #pragma once
-          #ifndef $GUARD
-          #define $GUARD
+          #define PPC_CONFIG_H_INCLUDED
           #define PPC_IMAGE_BASE 0x82000000ull
           #define PPC_IMAGE_SIZE 0x100000ull
           #define PPC_CODE_BASE 0x82000000ull
           #define PPC_CODE_SIZE 0x100000ull
-          #endif
           EOF
           cat > "$STUBS/ppc_recomp_shared.h" <<'EOF'
           #pragma once
@@ -62,81 +58,11 @@ jobs:
           #include "ppc_config.h"
           #include <ppc_context.h>
           EOF
-          FI="$STUBS/ppc_recomp_shared.h"
 
-          FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=30 -w -I"$STUBS" -I"$PPC_DIR" -I"$VINC" -I"$SINC" -Iruntime -DMW2_XEX_SHA256_SP='"0"')
+          FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=30 -w -I"$STUBS" -I"$PPC_DIR" -I"$VINC" -I"$SINC" -Iruntime -DMW2_XEX_SHA256_SP='"0"' -DMW2_BASELINE_CPU -DSIMDE_ENABLE_NATIVE_ALIASES)
           for d in third_party/*/include third_party/*; do
             if [ -d "$d" ]; then FLAGS+=(-I"$d"); fi
           done
 
-          SKIP="runtime/gpu/vulkan/shader_build.cpp runtime/apu/xma.cpp runtime/online/demonware.cpp runtime/online/server.cpp runtime/online/steam.cpp"
-          okA=0
-          fixB=0
-          badB=0
-          skipped=0
-          : > failA.txt
-          : > badB.txt
-          : > errsB.txt
-          while IFS= read -r f; do
-            case " $SKIP " in
-              *" $f "*) skipped=$((skipped+1)); continue ;;
-            esac
-            if xcrun clang++ "${FLAGS[@]}" "$f" > /dev/null 2>&1; then
-              okA=$((okA+1))
-              continue
-            fi
-            echo "$f" >> failA.txt
-            outB=$(xcrun clang++ "${FLAGS[@]}" -include "$FI" "$f" 2>&1)
-            if [ $? -eq 0 ]; then
-              fixB=$((fixB+1))
-            else
-              badB=$((badB+1))
-              echo "BERKAS: $f" >> badB.txt
-              echo "$outB" | grep "error:" | sed "s#$RUNNER_TEMP/##" | cut -c1-220 | head -5 | sed 's/^/    /' >> badB.txt
-              echo "$outB" | grep "error:" >> errsB.txt
-            fi
-          done < <(find runtime -name '*.cpp' -not -path 'runtime/android/*' | sort)
-
-          {
-            echo "## Hasil survei iOS (v4)"
-            echo "Lolos langsung: $okA | Lolos setelah header PPC dipaksa: $fixB | Masih gagal: $badB | Dilewati: $skipped"
-
-            echo "### Jenis error yang tersisa (setelah header PPC dipaksa)"
-            echo '~~~'
-            sed -E 's/^.*error: //' errsB.txt | sort | uniq -c | sort -rn | head -15 | cut -c1-200
-            echo '~~~'
-
-            echo "### Berkas yang masih gagal"
-            echo '~~~'
-            cat badB.txt
-            echo '~~~'
-
-            echo "### Definisi PPCContext di repo"
-            echo '~~~'
-            grep -rnE "(struct|class|using|typedef)[^;(]*PPCContext" --include='*.h' --include='*.hpp' . 2>/dev/null | grep -v '^./.git' | head -10 | cut -c1-200
-            echo '~~~'
-
-            for f in $(head -1 failA.txt) $(sed -n 30p failA.txt); do
-              echo "### Contoh berkas gagal: $f"
-              echo "#### Baris include"
-              echo '~~~'
-              grep -nE '^#include|__has_include|^#if' "$f" | head -30
-              echo '~~~'
-              echo "#### Error pertama (tanpa header dipaksa)"
-              echo '~~~'
-              xcrun clang++ "${FLAGS[@]}" "$f" 2>&1 | sed "s#$RUNNER_TEMP/##" | grep -A3 'error:' | head -16 | cut -c1-200
-              echo '~~~'
-              echo "#### Header proyek yang terbaca"
-              echo '~~~'
-              xcrun clang++ "${FLAGS[@]}" -H "$f" 2>&1 | grep -E '^\.+ ' | grep -vE '/Applications/|/Library/|/usr/|simde' | sed "s#$RUNNER_TEMP/##" | head -25 | cut -c1-160
-              echo '~~~'
-            done
-
-            echo "### cpu_level.cpp"
-            echo '~~~'
-            grep -nE "builtin|__x86_64__|__aarch64__|__arm64__|TARGET_OS|__APPLE__" runtime/cpu_level.cpp | head -15
-            echo "-----"
-            sed -n 17,75p runtime/cpu_level.cpp
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat badB.txt
+          cat > "$RUNNER_TEMP/probe.cpp" <<'EOF'
+          #include

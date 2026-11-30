@@ -65,4 +65,75 @@ jobs:
           done
 
           cat > "$RUNNER_TEMP/probe.cpp" <<'EOF'
-          #include
+          #include <ppc_recomp_shared.h>
+          PPCContext* probe_ctx = nullptr;
+          PPCFunc* probe_fn = nullptr;
+          EOF
+          xcrun clang++ "${FLAGS[@]}" "$RUNNER_TEMP/probe.cpp" > probe.txt 2>&1
+          if [ $? -eq 0 ]; then
+            PROBE="PPCContext dan PPCFunc terdefinisi: YA"
+          else
+            PROBE="PPCContext dan PPCFunc terdefinisi: TIDAK"
+          fi
+
+          SKIP="runtime/gpu/vulkan/shader_build.cpp runtime/apu/xma.cpp runtime/online/demonware.cpp runtime/online/server.cpp runtime/online/steam.cpp"
+          ok=0
+          bad=0
+          skipped=0
+          : > survey.txt
+          : > errs.txt
+          : > failed.txt
+          while IFS= read -r f; do
+            case " $SKIP " in
+              *" $f "*) skipped=$((skipped+1)); continue ;;
+            esac
+            out=$(xcrun clang++ "${FLAGS[@]}" "$f" 2>&1)
+            if [ $? -eq 0 ]; then
+              ok=$((ok+1))
+            else
+              bad=$((bad+1))
+              echo "$f" >> failed.txt
+              echo "BERKAS: $f" >> survey.txt
+              echo "$out" | grep "error:" | sed "s#$RUNNER_TEMP/##" | cut -c1-200 | head -4 | sed 's/^/    /' >> survey.txt
+              echo "$out" | grep "error:" >> errs.txt
+            fi
+          done < <(find runtime -name '*.cpp' -not -path 'runtime/android/*' | sort)
+
+          {
+            echo "## Hasil survei iOS (v5)"
+            echo "Lolos: $ok | Gagal: $bad | Dilewati: $skipped"
+            echo "### Uji header PPC"
+            echo '~~~'
+            echo "$PROBE"
+            echo "ppc_context.h dari: $PPC_H"
+            head -8 probe.txt | cut -c1-200
+            echo '~~~'
+
+            echo "### Jenis error (terbanyak)"
+            echo '~~~'
+            sed -E 's/^.*error: //' errs.txt | sort | uniq -c | sort -rn | head -20 | cut -c1-200
+            echo '~~~'
+
+            echo "### Berkas gagal"
+            echo '~~~'
+            head -150 survey.txt
+            echo '~~~'
+
+            F1=$(head -1 failed.txt)
+            if [ -n "$F1" ]; then
+              echo "### Error pertama: $F1"
+              echo '~~~'
+              xcrun clang++ "${FLAGS[@]}" "$F1" 2>&1 | sed "s#$RUNNER_TEMP/##" | grep -A3 'error:' | head -20 | cut -c1-200
+              echo '~~~'
+            fi
+
+            echo "### Berkas PPC dan stub di repo"
+            echo '~~~'
+            find . \( -iname '*ppc*' -o -path '*/tests/stubs/*' \) -not -path './.git/*' | head -25
+            echo '~~~'
+            echo "### Isi tests/stubs/ppc_recomp_shared.h"
+            echo '~~~'
+            sed -n 1,60p tests/stubs/ppc_recomp_shared.h 2>/dev/null | cut -c1-160
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat survey.txt

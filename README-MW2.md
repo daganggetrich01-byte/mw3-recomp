@@ -249,6 +249,11 @@ off or on in Settings → Graphics, or in the game's Menu → Graphics.
 
 ## Tips
 
+- **Everything is unlocked** from the start: every mission of the campaign,
+  the Museum and every Special Ops group (Settings → Multiplayer → "Unlock
+  everything", on by default). Your own progress and stars are kept and
+  shown as they are ([docs/unlocks.md](docs/unlocks.md)).
+
 - **Playing from the ISO.** The game reads its files out of the `.iso` where it
   lies, on the device or an SD card, so keep it there. **Settings → Files**
   copies the game into the app instead (about 7 GB more) and moves it back.

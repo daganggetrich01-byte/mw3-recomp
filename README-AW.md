@@ -360,8 +360,9 @@ off or on in Settings → Graphics, or in the game's Menu → Graphics.
   host a **System Link** game; bots only join matches your device hosts.
 - **Exo Survival** is on the game's own main menu (Campaign, Multiplayer, Exo
   Survival): the app switches over by itself.
-- **Everything is unlocked** in Create a Class (Settings → Multiplayer →
-  "Unlock all items", on by default).
+- **Everything is unlocked** from the start (Settings → Multiplayer →
+  "Unlock everything", on by default); what you earn yourself is kept
+  ([docs/unlocks.md](docs/unlocks.md)).
 - **Settings** are on the app's start screen: network, multiplayer, files,
   graphics. In a game, the pause menu has **Edit controls**.
 - **Online** play goes through the project's relay at `mw3.yassin.app:3074`,

@@ -12,31 +12,93 @@ jobs:
       - name: Terapkan patch fase 1
         shell: bash
         run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
-      - name: Survei kompilasi seluruh runtime
+      - name: Ambil submodule (jika ada)
+        shell: bash
+        run: git submodule update --init --recursive --depth 1 || true
+      - name: Survei kompilasi seluruh runtime (v2)
         shell: bash
         run: |
+          set +e
+          set +o pipefail
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          INC="-Iruntime -Iios/ci-stubs"
-          for d in third_party/*/include; do
-            if [ -d "$d" ]; then INC="$INC -I$d"; fi
+          STUBS="$RUNNER_TEMP/stubs"
+          mkdir -p "$STUBS"
+
+          { echo "== .gitmodules"; cat .gitmodules 2>/dev/null; echo "== third_party"; ls third_party 2>/dev/null; } > discovery.txt
+
+          PPC_H=$(find . -name ppc_context.h -not -path './.git/*' | head -1)
+          if [ -z "$PPC_H" ]; then
+            git clone --depth 1 https://github.com/hedge-dev/XenonRecomp.git "$RUNNER_TEMP/xr" > /dev/null 2>&1
+            PPC_H=$(find "$RUNNER_TEMP/xr" -name ppc_context.h | head -1)
+          fi
+          PPC_DIR=$(dirname "$PPC_H")
+
+          VH=$(find . -path '*/vulkan/vulkan.h' -not -path './.git/*' | head -1)
+          if [ -n "$VH" ]; then
+            VINC=$(dirname "$(dirname "$VH")")
+          else
+            git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git "$RUNNER_TEMP/vh" > /dev/null 2>&1
+            VINC="$RUNNER_TEMP/vh/include"
+          fi
+
+          cat > "$STUBS/ppc_config.h" <<'EOF'
+          #pragma once
+          #ifndef PPC_IMAGE_BASE
+          #define PPC_IMAGE_BASE 0x82000000ull
+          #define PPC_IMAGE_SIZE 0x01000000ull
+          #define PPC_CODE_BASE 0x82000000ull
+          #define PPC_CODE_SIZE 0x01000000ull
+          #endif
+          EOF
+          cat > "$STUBS/ppc_recomp_shared.h" <<'EOF'
+          #pragma once
+          #include <stdint.h>
+          #include "ppc_config.h"
+          #include <ppc_context.h>
+          EOF
+
+          FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=5 -w -I"$STUBS" -I"$PPC_DIR" -I"$VINC" -Iruntime -DMW2_XEX_SHA256_SP='"0"')
+          for d in third_party/*/include third_party/*; do
+            if [ -d "$d" ]; then FLAGS+=(-I"$d"); fi
           done
+
+          echo '#include <ppc_recomp_shared.h>' > "$RUNNER_TEMP/probe.cpp"
+          xcrun clang++ "${FLAGS[@]}" "$RUNNER_TEMP/probe.cpp" > probe.txt 2>&1
+
+          SKIP="runtime/gpu/vulkan/shader_build.cpp runtime/apu/xma.cpp runtime/online/demonware.cpp runtime/online/server.cpp runtime/online/steam.cpp"
           ok=0
           bad=0
+          skipped=0
           : > survey.txt
           while IFS= read -r f; do
-            if out=$(xcrun clang++ -target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=3 -w $INC "$f" 2>&1); then
+            case " $SKIP " in
+              *" $f "*) skipped=$((skipped+1)); continue ;;
+            esac
+            if out=$(xcrun clang++ "${FLAGS[@]}" "$f" 2>&1); then
               ok=$((ok+1))
             else
               bad=$((bad+1))
               echo "BERKAS: $f" >> survey.txt
-              echo "$out" | grep -E "error" | head -3 | sed 's/^/    /' >> survey.txt
+              echo "$out" | grep -A2 -E "error" | head -12 | sed 's/^/    /' >> survey.txt
             fi
           done < <(find runtime -name '*.cpp' -not -path 'runtime/android/*' | sort)
+
           {
-            echo "## Hasil survei iOS"
-            echo "Lolos: $ok | Gagal: $bad"
-            echo '```'
+            echo "## Hasil survei iOS (v2)"
+            echo "Lolos: $ok | Gagal: $bad | Dilewati: $skipped"
+            echo "ppc_context.h dari: $PPC_H"
+            echo "vulkan.h dari: $VINC"
+            echo "### Uji header PPC"
+            echo '~~~'
+            head -20 probe.txt
+            echo '~~~'
+            echo "### Berkas gagal"
+            echo '~~~'
             cat survey.txt
-            echo '```'
+            echo '~~~'
+            echo "### Struktur repo"
+            echo '~~~'
+            cat discovery.txt
+            echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
           cat survey.txt

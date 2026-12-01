@@ -1,6 +1,9 @@
 [![Latest release](https://img.shields.io/github/v/release/yassinsolim/mw2-recomp?label=release)](https://github.com/yassinsolim/mw2-recomp/releases/latest) [![Downloads](https://img.shields.io/github/downloads/yassinsolim/mw2-recomp/total?label=downloads)](https://github.com/yassinsolim/mw2-recomp/releases) [![Join our Discord](https://img.shields.io/badge/Discord-join%20our%20server-5865F2?logo=discord&logoColor=white)](https://yassin.app/discord) **Help, news and requests: [join our Discord](https://yassin.app/discord).**
 
 # MW2 Recompiled: Modern Warfare 2 on Android
+[![Modern Warfare 2 running natively on an AYN Thor: the opening of The Gulag](docs/media/mw2-cutscene.webp)](https://github.com/yassinsolim/mw2-recomp/releases/latest)
+
+*Recorded on an AYN Thor, played from the author's own disc: the opening of The Gulag, 118 FPS on average (the app's own counter, top left).*
 
 A native Android port of *Call of Duty: Modern Warfare 2*, recompiled from
 **your own Xbox 360 disc**: the campaign, Special Ops and multiplayer in one
@@ -14,6 +17,8 @@ and compiled for your device, with a small runtime standing in for the console
 > made from them. You bring your own disc image; everything built from it stays
 > on your own devices. **Never upload or share the game code package, the
 > extracted files or the generated code**: they contain the game.
+
+**If it runs well for you, a star on GitHub helps others find it.** Questions, device reports and news: [our Discord](https://yassin.app/discord).
 
 Other games: [Modern Warfare 3](https://github.com/yassinsolim/mw3-recomp)
 (also builds for Windows) · [Call of Duty 4](https://github.com/yassinsolim/cod4-recomp) ·
@@ -61,6 +66,8 @@ Once the game is built you can uninstall **CoD recompilation build tools**
 in Android Settings to save space. All the ports share it: uninstall it only
 when none of them is building. If a later update needs the game built again,
 the app downloads the tools again and Android asks you to install them.
+
+**If it runs well for you, a star on GitHub helps others find it.** Nothing is locked behind it. Questions, device reports and news: [our Discord](https://yassin.app/discord).
 
 ## Official downloads
 
@@ -248,6 +255,11 @@ rate where it is: the limit, the graphics chip or the processor. Turn it
 off or on in Settings → Graphics, or in the game's Menu → Graphics.
 
 ## Tips
+
+- **Everything is unlocked** from the start: every mission of the campaign,
+  the Museum and every Special Ops group (Settings → Multiplayer → "Unlock
+  everything", on by default). Your own progress and stars are kept and
+  shown as they are ([docs/unlocks.md](docs/unlocks.md)).
 
 - **Playing from the ISO.** The game reads its files out of the `.iso` where it
   lies, on the device or an SD card, so keep it there. **Settings → Files**

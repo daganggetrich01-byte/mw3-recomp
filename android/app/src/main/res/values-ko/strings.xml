@@ -219,6 +219,13 @@
         <item>끄기</item>
     </string-array>
     <string name="sun_shadows_hint">햇빛이 만드는 그림자는 프레임 시간의 5분의 1 이상을 차지해요. 자동은 30초 동안 플레이했을 때 프레임 속도가 여유 있게 유지된 곳에서만 그림자를 표시해요. 켜짐은 프레임 속도가 낮아져도 그림자를 유지하고, 꺼짐은 그림자를 전혀 그리지 않아요.</string>
+    <string name="small_gpu">소형 그래픽 칩 모드: %1$s</string>
+    <string name="small_gpu_hint">소형 그래픽 칩이 탑재된 휴대폰과 휴대용 기기를 위한 설정입니다. 게임이 메뉴와 HUD를 포함해 더 작은 화면을 그리고 화면이 이를 확대합니다. 더 부드럽고 더 빠릅니다. 자동은 코어가 하나 또는 둘인 Mali 칩에서 켭니다. 다음에 게임을 시작할 때 적용됩니다.</string>
+    <string name="depth_of_field">피사계 심도: %1$s</string>
+    <string name="depth_of_field_hint">초점이 맞지 않는 부분을 흐리게 하는 게임 효과예요. 조준경으로 조준할 때 가까이 있는 것이 흐려지는 것도 이 효과예요. 꺼짐은 이 효과를 없애요. 효과를 쓰는 장면에서 프레임당 그래픽 칩 시간이 1~2밀리초 줄고 화면이 더 선명해져요.</string>
+    <string name="menu_depth_of_field">피사계 심도</string>
+    <string name="preset_lowest">최저</string>
+    <string name="preset_lowest_line">햇빛 그림자와 피사계 심도 없이 더 작은 3D 장면을 이 기기가 유지하는 가장 빠른 프레임 속도로 그려요. 다른 프리셋이 버거운 기기를 위한 설정이에요.</string>
     <string name="sharpening">선명도: %1$d%%</string>
     <string name="sharpening_off">선명도: 끔</string>
     <string name="sharpening_hint">화면 크기로 확대할 때 이미지를 선명하게 해서, 확대로 흐려진 디테일을 어느 정도 되살려요. 추천 값은 80~100% i.e. 화면 원래 크기로 그린 이미지에 가장 가까운 값이에요. 이때 게임은 해상도 배율과 관계없이 화면의 최대 해상도로 표시돼요. 프레임마다 그래픽 칩 시간이 0.3~0.5ms 정도 들어서, 칩이 이미 한계인 곳에서는 초당 몇 프레임이 줄어요.</string>
@@ -314,10 +321,7 @@
     <string name="section_bots">봇</string>
     <string name="section_unlocks">잠금 해제</string>
     <string name="section_matches">매치</string>
-    <string name="unlock_all_items">모든 위장과 아이템 잠금 해제</string>
-    <string name="unlock_all_items_hint">계급과 상관없이 모든 무기, 부착물, 위장, 조준선, 숙련, 특성, 장비, 데스 스트릭, 스트라이크 패키지 스트릭, 칭호, 엠블럼을 선택할 수 있고 커스텀 클래스도 15개가 돼요. 이 기기에서만 그렇게 인식하며 통계에는 아무것도 기록되지 않아요. 끄면 실제로 획득한 항목이 다시 표시돼요. 다음에 게임을 시작할 때 적용돼요.</string>
-    <string name="unlock_all_items_aw">모든 아이템 잠금 해제</string>
-    <string name="unlock_all_items_hint_aw">Xbox LIVE에서 계급과 상관없이 모든 무기, 부착물, 특성, 엑소 능력, 런처, 스코어스트릭, 와일드카드를 선택할 수 있어요(System Link에서는 원래 모두 표시돼요). 이 기기에서만 그렇게 인식하며 통계에는 아무것도 기록되지 않아요. 끄면 실제로 획득한 항목이 다시 표시돼요. 다음에 게임을 시작할 때 적용돼요.</string>
+    <string name="unlock_everything_hint">계급이나 진행도로 잠겨 있는 모든 것을 처음부터 사용할 수 있어요. 멀티플레이의 무기, 부착물, 특성, 스트릭, 장비, 위장, 칭호, 엠블럼, 커스텀 클래스와 캠페인의 임무 및 협동 모드가 해당돼요. 직접 획득한 것은 그대로 유지되고(게임이 내 데이터를 바꾸기 전에 사본을 저장해요), 끄면 게임 본래의 진행 방식으로 돌아가요. 다음에 게임을 시작할 때 적용돼요.</string>
     <string name="camo_packs">위장 팩</string>
     <string name="camo_packs_hint">추가 위장이에요. Create a Class에서 게임 기본 위장과 함께 골드 아래에 표시돼요. 팩과 제작자를 확인하고, 팩을 끄거나, 다운로드한 PC 위장 모드를 추가할 수 있어요.</string>
     <string name="bot_count">내 매치의 봇: %1$d명</string>
@@ -714,7 +718,7 @@
     <string name="hud_close">[▲ 닫기]</string>
     <string name="hud_console">[⚡ CMD]</string>
     <string name="hud_not_known">없음</string>
-    <string name="hud_battery_charging">"\" (충전 중, %1$d%%)\""</string>
+    <string name="hud_battery_charging">" (충전 중, %1$d%%)"</string>
     <string name="hud_ram_value">%1$d MB (앱) / %2$d MB (전체)</string>
     <string name="hud_section_fps">FPS / 프레임 시간</string>
     <string name="hud_presented">표시됨: %1$s 프레임  ·  %2$s</string>
@@ -730,7 +734,7 @@
     <string name="hud_ram">앱 / 기기 RAM: %1$s</string>
     <string name="hud_render">렌더링 해상도: %1$d×%2$d  •  화면: %3$d Hz</string>
     <string name="hud_held">제한: %1$d FPS</string>
-    <string name="hud_held_auto">"\" (자동)\""</string>
+    <string name="hud_held_auto">" (자동)"</string>
     <string name="hud_gpu">GPU: %1$s ms</string>
     <string name="hud_scene">장면: %1$d%%</string>
     <string name="hud_limit">제한: %1$s</string>
@@ -763,4 +767,6 @@
     <string name="driver_rescue_broken">이 휴대폰 칩에서 이 게임과 함께 충돌하는 것으로 알려져 있어요.</string>
     <string name="driver_rescue_use">추천 드라이버 사용</string>
     <string name="driver_rescue_keep">내 드라이버 유지</string>
+    <string name="status_disc_not_set">%1$s은(는) .iso 파일로 실행되는데 설정된 파일이 없습니다. 게임 폴더에는 실행 파일만 있고, .iso 파일을 원래 위치나 Download에서 찾지 못했습니다. 다시 선택하세요. 저장 데이터는 그대로 남습니다.</string>
+    <string name="choose_disc_image">.iso 파일 선택</string>
 </resources>

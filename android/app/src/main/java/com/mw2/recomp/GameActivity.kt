@@ -899,8 +899,22 @@ class GameActivity : AppCompatActivity(), NativeListener {
             return
         }
         // A game played from its disc image: the runtime lays the image under
-        // the game folder (kernel/volume.h), and without it has no files.
-        val disc = prefs.discImage
+        // the game folder (kernel/volume.h), and without it has no files. A
+        // game folder of executables alone whose image was lost takes it
+        // again from where it lies, or the player is asked for it: started
+        // without, the title restarts itself on its missing files for ever.
+        var disc = prefs.discImage
+        if (DiscRecovery.needed(gameDirectory, disc)) {
+            disc = DiscRecovery.recover(this, prefs, deep = false) ?: run {
+                fail(getString(R.string.status_disc_not_set, gameName()), chooseDisc = true)
+                return
+            }
+            try {
+                NativeBridge.nativeLog(false, "app: the game folder had no disc image set; took $disc again")
+            } catch (_: Throwable) {
+                // A library without the call: the trail has the line (DiscRecovery).
+            }
+        }
         if (disc.isNotEmpty()) {
             val source = DiscImage.source(this, disc)
             if (source == null) {
@@ -1360,6 +1374,11 @@ class GameActivity : AppCompatActivity(), NativeListener {
         if (prefs.sunShadows != 0) {
             NativeBridge.nativeSetOption("MW2_SHADOWS", if (prefs.sunShadows == 1) "1" else "0")
         }
+        // Unset leaves it to the runtime: a Mali of one or two shader cores.
+        if (prefs.smallGpu != 0) {
+            NativeBridge.nativeSetOption("MW2_SMALL_GPU", if (prefs.smallGpu == 1) "1" else "0")
+        }
+        if (!prefs.depthOfField) NativeBridge.nativeSetOption("MW2_DOF", "0")
         NativeBridge.nativeSetOption("MW2_STUTTERS", "1")
         // Full synchronous precompile at boot when the player asked for it in
         // Settings; otherwise the tiered instant-boot budget + background warmup.
@@ -1371,11 +1390,8 @@ class GameActivity : AppCompatActivity(), NativeListener {
             NativeBridge.nativeSetOption("MW2_BOT_SKILL", prefs.botSkill.toString())
             NativeBridge.nativeSetOption("MW2_BOT_TEAMS", if (prefs.botsAgainstPlayers) "against" else "")
         }
-        // Every item unlocked: Modern Warfare 3's multiplayer and Advanced
-        // Warfare's, whose check applies under Xbox LIVE (aw_unlock_all.cpp).
-        if (isMw3Multiplayer || (isMultiplayer && Title.isAw)) {
-            NativeBridge.nativeSetOption("MW2_UNLOCK_ALL", if (prefs.unlockAllItems) "1" else "")
-        }
+        // Everything unlocked, every title (docs/unlocks.md).
+        UnlockSwitch.forRun(prefs.unlockEverything).forEach { (name, value) -> NativeBridge.nativeSetOption(name, value) }
         if (fovIsRuntimes) NativeBridge.nativeSetOption("MW2_FOV", prefs.fov.coerceAtLeast(65).toString())
         // Modern Warfare 3's multiplayer: the host's match options and voice
         // chat (the other titles read none of them here).
@@ -1591,10 +1607,12 @@ class GameActivity : AppCompatActivity(), NativeListener {
     private fun graphicsPage(): GameMenu.Page {
         val rows = mutableListOf<GameMenu.Row>()
 
+        // Lowest is the last of them, after Custom, where the title has it
+        // (Title.hasLowestPreset, GraphicsPresets.LOWEST).
         val preset = prefs.graphicsPreset
-        rows.add(GameMenu.Choice(
-            getString(R.string.menu_preset), resources.getStringArray(R.array.preset_names).toList(), preset,
-        ) { chooseGraphicsPreset(it) })
+        val presets = resources.getStringArray(R.array.preset_names).toList() +
+            (if (Title.hasLowestPreset) listOf(getString(R.string.preset_lowest)) else emptyList())
+        rows.add(GameMenu.Choice(getString(R.string.menu_preset), presets, preset) { chooseGraphicsPreset(it) })
 
         val percents = (35..100 step 5).toList()
         rows.add(GameMenu.Choice(
@@ -1642,6 +1660,17 @@ class GameActivity : AppCompatActivity(), NativeListener {
                 applySunShadows()
             }
         })
+
+        if (Title.hasDepthOfFieldSwitch) {
+            rows.add(GameMenu.Choice(
+                getString(R.string.menu_depth_of_field), onOff(), if (prefs.depthOfField) 1 else 0,
+            ) {
+                advanced {
+                    prefs.depthOfField = it == 1
+                    applyDepthOfField()
+                }
+            })
+        }
 
         val views = (65..110 step 5).toList()
         rows.add(GameMenu.Choice(
@@ -1692,21 +1721,24 @@ class GameActivity : AppCompatActivity(), NativeListener {
             getString(R.string.msaa), onOff(), if (prefs.multisampling) 1 else 0, afterRestart = true,
         ) { prefs.multisampling = it == 1 })
 
+        val line = if (preset == GraphicsPresets.LOWEST) getString(R.string.preset_lowest_line)
+        else resources.getStringArray(R.array.preset_lines)[preset]
         return GameMenu.Page(
-            getString(R.string.menu_graphics), rows,
-            resources.getStringArray(R.array.preset_lines)[preset] + "\n" + getString(R.string.menu_after_restart),
+            getString(R.string.menu_graphics), rows, line + "\n" + getString(R.string.menu_after_restart),
         )
     }
 
     /**
-     * A preset chosen in the menu: the frame rate, the sun's shadows and the
-     * resolution are the running game's at once, the rest at the next
-     * start, and the page is shown again with the preset's values in it.
+     * A preset chosen in the menu: the frame rate, the sun's shadows, the
+     * depth of field and the resolution are the running game's at once, the
+     * rest at the next start, and the page is shown again with the preset's
+     * values in it.
      */
     private fun chooseGraphicsPreset(preset: Int) {
         prefs.choosePreset(preset)
         applyFpsLimit()
         applySunShadows()
+        applyDepthOfField()
         resizeSurface()
         menu.replace(graphicsPage())
     }
@@ -1771,6 +1803,11 @@ class GameActivity : AppCompatActivity(), NativeListener {
     /** The sun's shadows as Prefs has them, given to the running title. */
     private fun applySunShadows() {
         NativeBridge.nativeApplyOption("MW2_SHADOWS", when (prefs.sunShadows) { 1 -> "1"; 2 -> "0"; else -> "" })
+    }
+
+    /** The depth of field as Prefs has it, given to the running title. */
+    private fun applyDepthOfField() {
+        if (Title.hasDepthOfFieldSwitch) NativeBridge.nativeApplyOption("MW2_DOF", if (prefs.depthOfField) "1" else "0")
     }
 
     /**
@@ -2032,8 +2069,10 @@ class GameActivity : AppCompatActivity(), NativeListener {
     /**
      * [offerBuild]: the run needs the game code built, and this app can build
      * it: the dialog leads to that screen, which is the launcher's process's.
+     * [chooseDisc]: the run needs its disc image chosen again: the dialog
+     * leads to the install screen, where Settings' Change source goes.
      */
-    private fun fail(message: String, offerBuild: Boolean = false) {
+    private fun fail(message: String, offerBuild: Boolean = false, chooseDisc: Boolean = false) {
         // In the log as well as on the screen: a tester sends the log, and a
         // run that was never started used to leave it with nothing to say.
         val line = "the run was not started: " + message.replace('\n', ' ')
@@ -2053,9 +2092,9 @@ class GameActivity : AppCompatActivity(), NativeListener {
             finish()
             handler.postDelayed({ Process.killProcess(Process.myPid()) }, 80)
         }
-        if (offerBuild) {
-            dialog.setPositiveButton(R.string.setup_build_here) { _, _ ->
-                startActivity(Intent(this, BuildActivity::class.java))
+        if (offerBuild || chooseDisc) {
+            dialog.setPositiveButton(if (offerBuild) R.string.setup_build_here else R.string.choose_disc_image) { _, _ ->
+                startActivity(Intent(this, if (offerBuild) BuildActivity::class.java else InstallActivity::class.java))
                 leave()
             }
             dialog.setNegativeButton(R.string.close) { _, _ -> leave() }
@@ -2064,6 +2103,9 @@ class GameActivity : AppCompatActivity(), NativeListener {
         }
         dialog.show()
     }
+
+    /** The game's name as the player knows it. */
+    private fun gameName(): String = Setup.gameName(this) ?: getString(R.string.game_title)
 
     // ---- editing the pad -----------------------------------------------------------
 

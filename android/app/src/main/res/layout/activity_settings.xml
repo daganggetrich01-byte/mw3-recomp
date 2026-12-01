@@ -78,7 +78,7 @@
             android:letterSpacing="0.1"
             android:stateListAnimator="@null" />
 
-        <!-- A multiplayer with bots only (SettingsActivity shows it). -->
+        <!-- MULTIPLAYER, or UNLOCKS for a game with no bots (SettingsActivity names it). -->
         <Button
             android:id="@+id/tab_multiplayer"
             android:layout_width="0dp"
@@ -92,8 +92,7 @@
             android:textSize="11sp"
             android:fontFamily="sans-serif-condensed"
             android:letterSpacing="0.1"
-            android:stateListAnimator="@null"
-            android:visibility="gone" />
+            android:stateListAnimator="@null" />
     </LinearLayout>
 
     <View
@@ -170,6 +169,14 @@
 
                     <RadioButton
                         android:id="@+id/preset_best"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp"
+                        android:textColor="#E4E9EE" />
+
+                    <RadioButton
+                        android:id="@+id/preset_lowest"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:paddingTop="6dp"
@@ -464,6 +471,44 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/sun_shadows_hint" />
+
+                <TextView
+                    android:id="@+id/small_gpu_label"
+                    style="@style/SettingLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <SeekBar
+                    android:id="@+id/small_gpu"
+                    style="@style/SettingSeek"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/small_gpu_hint"
+                    style="@style/SettingHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/small_gpu_hint" />
+
+                <TextView
+                    android:id="@+id/depth_of_field_label"
+                    style="@style/SettingLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <SeekBar
+                    android:id="@+id/depth_of_field"
+                    style="@style/SettingSeek"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/depth_of_field_hint"
+                    style="@style/SettingHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/depth_of_field_hint" />
 
                 <TextView
                     android:id="@+id/render_scale_label"
@@ -1055,13 +1100,20 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- MULTIPLAYER -->
+            <!-- MULTIPLAYER, or UNLOCKS for a game with no bots (SettingsActivity names the tab). -->
             <LinearLayout
                 android:id="@+id/page_multiplayer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:visibility="gone">
+
+                <!-- A multiplayer with bots only (SettingsActivity hides it otherwise). -->
+                <LinearLayout
+                    android:id="@+id/bots_group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
                 <TextView
                     style="@style/SectionHeading"
@@ -1106,13 +1158,14 @@
                     android:layout_height="wrap_content"
                     android:text="@string/bots_against_players" />
 
-                <!-- Modern Warfare 3 and Advanced Warfare (SettingsActivity shows it). -->
+                </LinearLayout>
+
+                <!-- Every game: everything unlocked (MW2_UNLOCK_ALL, docs/unlocks.md). -->
                 <LinearLayout
                     android:id="@+id/unlocks_group"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone">
+                    android:orientation="vertical">
 
                 <TextView
                     style="@style/SectionHeading"
@@ -1121,18 +1174,17 @@
                     android:text="@string/section_unlocks" />
 
                 <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/unlock_all_items"
+                    android:id="@+id/unlock_everything"
                     style="@style/SettingSwitch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/unlock_all_items" />
+                    android:text="@string/unlock_all" />
 
                 <TextView
-                    android:id="@+id/unlock_all_items_hint"
                     style="@style/SettingHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/unlock_all_items_hint" />
+                    android:text="@string/unlock_everything_hint" />
 
                 </LinearLayout>
 

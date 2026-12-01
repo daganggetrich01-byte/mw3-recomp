@@ -115,6 +115,43 @@
 // (controller, stats, table, row, needed), as on the disc.
 #define T_Unlock_RowLocked              82466B70
 #define T_Unlock_RowLockedForController 82467480
+// What a supply drop gave (aw_unlock_all.cpp), as on the disc: the task that
+// fetched the player's inventory ends in sub_82106F80, which hands the items
+// to the first (controller, count, items); each goes through sub_8272CAA8 to
+// the second (controller, item, new, data, data size), the one user of the
+// limit of 0x9C3 items. T_STR_StatsTable is "mp/statstable.csv" and
+// T_StringTable_Find (type, name, 1) what every user of it calls with
+// type 0x2D, a string table.
+#define T_Inventory_Received    8272CB20
+#define T_Inventory_AddItem     8272C970
+#define T_StringTable_Find      82544098
+// (controller, item number, less those in use) -> how many the player has,
+// behind the menus' Inventory_GetItemQuantity; and the two menu functions
+// that list the inventory.
+#define T_Inventory_Quantity        8272BED0
+#define T_Lua_Inventory_ArmoryItems 826B29E8
+#define T_Lua_Inventory_AllItems    826B2C90
+// The byte of each item (0x68 bytes; 0x40188 for a controller) whose bit 2
+// says the player has seen it: the update's menus count the others as NEW
+// ITEMS (sub_827284C0; sub_827279A0 sets it and tells the service).
+#define T_DATA_InventorySeen        0x84A14FB8u
+#define T_INVENTORY_ITEM            0x68u
+#define T_INVENTORY_CONTROLLER      0x40188u
+#define T_STR_StatsTable        0x82078E88u
+// The menus' GetPlayerData and GetPlayerDataEx (the table of Lua functions),
+// and lua_tolstring (L, index), which sub_826A17C0 calls for a string
+// argument.
+#define T_Lua_GetPlayerData     826A7A58
+#define T_Lua_GetPlayerDataEx   826A7700
+#define T_Lua_ToString          820F0AF8
+// The menus' TableLookup (file, column to search, value, column to return).
+#define T_Lua_TableLookup       826A3A28
+// The stats the menus read: T_Stats_Group (controller) is which of the
+// title's sets of stats is in use (0 under Xbox LIVE, the file "mpdata") and
+// T_Stats_Buffer (controller, group) their 37,884 bytes, 0 until they have
+// been fetched; GetPlayerDataEx calls both.
+#define T_Stats_Group           8245BDB8
+#define T_Stats_Buffer          8245A060
 
 // The one user of the names sv_timeout (820967E0) and sv_connectTimeout
 // (820967EC), with the same defaults (10 and 40); the pointers the two
@@ -302,6 +339,12 @@
 #define T_DATA_DebugMonitorPtr    0x82000A20u   // the KeDebugMonitorData import record
 #define T_DATA_ModuleHandlePtr    0x820008A8u   // the XexExecutableModuleHandle import record
 
+// Unlocks (bo3_unlock_all.cpp): the multiplayer's below, each matched once
+// with its size (108, 248 and 376 bytes).
+#define T_Unlock_AllItemsUnlocked 821C9168
+#define T_Emblem_BackgroundLocked 8218D918
+#define T_Lua_IsAttachmentSlotLocked 825DEA70
+
 // Not derived for this title: the code that reads each of these checks for zero.
 #define T_DATA_DeviceTable        0u
 #define T_DATA_ClientStates       0u
@@ -415,6 +458,30 @@
 #define T_DATA_DebugMonitorPtr    0x82000A2Cu   // the KeDebugMonitorData import record
 #define T_DATA_ModuleHandlePtr    0x820008B4u   // the XexExecutableModuleHandle import record
 
+// Unlocks (bo3_unlock_all.cpp, MW2_UNLOCK_ALL). sub_821C90C0 is the title's
+// "is everything unlocked" (the Lua AreAllItemsUnlocked and AreAllItemsFree,
+// sub_825DA188 in the table at 82B2E594, are it): it answers whether the
+// four bits at 0x3C000 of the session's word at 83E6EE14 are 3, and no when
+// the dvar at 83E6E6B8 is set and the one at 83E6E648 is not. Its thirty
+// callers are the checks of an item (sub_821C9A20: IsItemLocked,
+// sub_821C9AF8; IsItemPurchased, sub_821CBB38), of an attachment
+// (sub_821CCC88), of a weapon option, which a camouflage and a reticle are
+// (sub_821CDF68), the script's isItemLocked (sub_823C93A8), an item's cost
+// and the "new" marks.
+#define T_Unlock_AllItemsUnlocked 821C90C0
+// A calling card (an emblem background) has a check of its own, which asks
+// nothing of the above: T_Emblem_BackgroundLocked (controller, background)
+// answers yes for one whose prestige, challenge (sub_821CED80) or rank the
+// player has not reached. The Lua EmblemBackgroundIsLocked (sub_825CAF60) is
+// it; EmblemIconIsLocked (sub_825CA9C0) calls no check and answers no.
+#define T_Emblem_BackgroundLocked 8218DA20
+// An optic or attachment slot of a weapon has one too: the Lua
+// IsAttachmentSlotLocked (state, controller, item, slot) compares the
+// weapon's level (sub_821CC560) with the level the slot's table byte asks
+// for and pushes the boolean. The zombies' Weapon Kits draw their padlocks
+// from it.
+#define T_Lua_IsAttachmentSlotLocked 825E0600
+
 // Not derived for this title: the code that reads each of these checks for zero.
 #define T_DATA_DeviceTable        0u
 #define T_DATA_ClientStates       0u
@@ -498,6 +565,41 @@
 // row, int* needed). Both answer 0 for an item that can be used.
 #define T_Unlock_RowLocked              82495080
 #define T_Unlock_RowLockedForController 82496258
+// What a supply drop gave (aw_unlock_all.cpp). The inventory is 2,500 items
+// of 0x68 bytes for each controller (at 847E07E8 + controller * 0x40188 +
+// 0x828; sub_82790420 finds one by its number). The task that fetched it
+// from the service ends in sub_820FAD68, which hands the items to
+// T_Inventory_Received (controller, count, items); each goes through
+// sub_82794118 to T_Inventory_AddItem (controller, item, new), which takes
+// the item's place or the first free one below 0x9C3. An item is 0x20 bytes:
+// its number, how many, when it expires (-1: never), for how long (the
+// largest int64: for ever), a word, and its kind as sub_82490598 reads it
+// from column 0x34 of T_STR_StatsTable, "mp/statstable.csv", whose column
+// 0x31 is the number ("0x%x"). T_StringTable_Find (type, name, 1) is what
+// every user of a string table calls with type 0x2D.
+#define T_Inventory_Received    827941A8
+#define T_Inventory_AddItem     82794028
+#define T_StringTable_Find      82587C90
+// (controller, item number) -> how many the player has, behind the menus'
+// Inventory_GetItemQuantity; and the two menu functions that list the
+// inventory (through sub_82795CF8, which lists nothing until the fetch has
+// ended).
+#define T_Inventory_Quantity        82793118
+#define T_Lua_Inventory_ArmoryItems 8270E880
+#define T_Lua_Inventory_AllItems    8270EC48
+#define T_STR_StatsTable        0x8206693Cu
+// The menus' GetPlayerData and GetPlayerDataEx (the table of Lua functions at
+// 82060180..): both end in sub_82700418, which pushes the value. T_Lua_ToString
+// is lua_tolstring (L, index), which sub_826FFCF0 calls for a string argument.
+#define T_Lua_GetPlayerData     82702F68
+#define T_Lua_GetPlayerDataEx   82702BA8
+#define T_Lua_ToString          820E3848
+// The menus' TableLookup (file, column to search, value, column to return).
+#define T_Lua_TableLookup       82701920
+// The stats the menus read, as in the update: T_Stats_Buffer (controller)
+// asks T_Stats_Group (controller) itself.
+#define T_Stats_Group           8248E0C8
+#define T_Stats_Buffer          8248EE00
 
 // The server's patience (aw_server.cpp). sv_timeout (8208F288) and
 // sv_connectTimeout (8208F294) are registered in sub_8240A938, the one user
@@ -931,6 +1033,26 @@
 #define T_DATA_AimAssistState     0x823A7188u
 #define T_AIMASSIST_FOV_SCALE     96u
 
+// Unlocks (iw3_unlock_all.cpp, MW2_UNLOCK_ALL). A menu's expression is run an
+// operator at a time by sub_821F61D8, the one caller of `stat` (sub_821F4968)
+// and `statRangeAnyBitsSet` (sub_821F4830); both read a stat through
+// sub_821A1CC8(controller, index): a byte under 2000, 32 bits from there to
+// 3497. The dvar operators are the users of "dvarint( %s ) = %i" and
+// "dvarbool( %s ) = %i": (operand, result), the operand {type, value} with a
+// name's address under type 2, the result {0, the number}.
+#define T_UI_RunOperator          821F61D8   // 5980 bytes
+#define T_UI_StatRead             821A1CC8   // (controller, index) -> value
+// Every write of a stat on this machine. Three kinds of caller: the stats'
+// first values (T_Stats_Init runs "exec mp/stats_init.cfg" at once), what
+// the server sends its client, the rank script's setStat among it
+// (T_CG_ServerCommand, the user of "announcement message"), and the menus'
+// and the console's commands.
+#define T_UI_StatWrite            821A2140   // (controller, index, value)
+#define T_Stats_Init              821A24F8   // (controller)
+#define T_CG_ServerCommand        822F2C40
+#define T_UI_OpDvarInt            821F52A0   // (operand, result)
+#define T_UI_OpDvarBool           821F53A8
+
 #elif defined(COD4_TITLE)
 
 #define MW2_TITLE_NAME  "CoD4 campaign"
@@ -1002,6 +1124,12 @@
 #define T_AIM_INPUT_LOCAL_CLIENT  40u
 #define T_DATA_AimAssistState     0x82373408u
 #define T_AIMASSIST_FOV_SCALE     96u
+
+// Unlocks (iw3_unlock_all.cpp, MW2_UNLOCK_ALL): the menus' dvar operators,
+// the users of "dvarint( %s ) = %i" and "dvarbool( %s ) = %i" as in the
+// multiplayer's block. The campaign's menus read no stats.
+#define T_UI_OpDvarInt            821AA670   // (operand, result)
+#define T_UI_OpDvarBool           821AA778
 
 #elif defined(MW3_TITLE) && defined(MW3_TITLE_MP)
 
@@ -1284,6 +1412,21 @@
 #define T_Profile_IconUnlocked  821829A0   // (localClient, index) -> bool
 #define T_Profile_TitleUnlocked 821829B0
 #define T_Profile_ItemUnlocked  82182AA8
+// The title's books of the same answers (unlock_rows.cpp gives these walks
+// the title's own): the rows unlocked when the stats arrive (sub_82149AE8,
+// which also raises "mp/unlocktable.csv contains %i entries"), the titles,
+// emblems and profile items a rank or a challenge gave (sub_82149C20), what
+// to mark as new (sub_82149EA8), the two copies into the profile
+// (sub_82182748 sets titleNew and iconNew, sub_821829C0 walks
+// mp/profileUnlockTable.csv), and the two that grant one title or emblem
+// after asking its bit (sub_823C61D8, sub_823C6290).
+#define T_Unlock_InitRows       82149AE8
+#define T_Unlock_GrantCards     82149C20
+#define T_Unlock_MarkNew        82149EA8
+#define T_Unlock_ProfileCards   82182748
+#define T_Unlock_ProfileItems   821829C0
+#define T_Unlock_GrantTitle     823C61D8
+#define T_Unlock_GrantIcon      823C6290
 // The menu's getPlayerData, which is how the create-a-class menus read a
 // weapon's level; the string table lookup (DB_FindXAssetHeader(0x26, name));
 // and the table's name, which sub_8228AC18 loads.
@@ -1415,6 +1558,10 @@
 #define T_PS_VIEW_ANGLES          0x158u
 #define T_PS_VIEW_HEIGHT          0x168u
 #define T_PS_WEAPON               0x370u
+// pm_flags: 0x800 while the controls are frozen (seen in a bot's player state
+// through the countdown before a match, clear once it starts; 0x2000 in a jump).
+#define T_PS_PM_FLAGS             0xCu
+#define T_PMF_FROZEN              0x800u
 // The usercmd the stock think fills (0x2C bytes): +8 the pitch and +0xC the yaw
 // as 16-bit angles in a word each, +0x14 the weapon as a word, +0x1C forward and
 // +0x1D right as signed bytes.
@@ -1799,6 +1946,60 @@
 // freeFlags } of twelve bytes; the list is used up before it returns (the
 // level's loader, sub_82181CA0, hands it lists on its stack).
 #define T_DB_LoadXAssets        82181968
+
+// Everything unlocked (docs/unlocks.md). The level unlock cheat is the
+// title's own: sub_822BFA58 registers the dvar mis_cheat ("Set when level
+// unlock cheat is performed", a bool, off, no flags, so never saved) and the
+// leaf after it sets it. The menus' getProfileData is sub_822C1F90
+// (controller, operands, first operand, result), which looks one name up in
+// the profile's fields (sub_82130848) and answers {type, value}.
+#define T_Mission_RegisterCheat 822BFA58
+#define T_Mission_UnlockCheat   822BFA98
+#define T_UI_GetProfileData     822C1F90
+#define T_UI_PROFILE_FIRST      r5
+#define T_UI_PROFILE_RESULT     r6
+// Special Ops' items are rows of sp/unlocktable.csv, decided as the
+// multiplayer's are (unlock_rows.cpp; the multiplayer's own block has the
+// evidence): the row function is the only one that compares
+// "weaponAttachment", and the second fetches a controller's stats for it.
+// The other five walk the whole table to keep the title's books: what was
+// unlocked when the stats arrived (sub_821028B0), what to mark as new since
+// then (sub_82102C70), the titles and emblems to hand out (sub_821029E8)
+// and the copies in the profile (sub_82130C88, sub_82130F00).
+#define T_Unlock_RowUnlocked    82295C40   // (stats, table, row) -> bool
+#define T_Unlock_RowUnlockedForController 82295F90   // (controller, table, row) -> bool
+#define T_Unlock_InitRows       821028B0
+#define T_Unlock_MarkNew        82102C70
+#define T_Unlock_GrantCards     821029E8
+#define T_Unlock_ProfileCards   82130C88
+#define T_Unlock_ProfileItems   82130F00
+#define T_UI_GetPlayerData      822C2138   // (controller, operands, first, result)
+// The profile's titleUnlocked, iconUnlocked and "unlock" bits, three leaves
+// that name the array and jump to its reader (sub_82130B50), as in the
+// multiplayer: the Callsign menus ask them (sub_822C2A80, sub_822C2B20,
+// sub_822C2F30), and sub_8239AE58 and sub_8239ADA0 before granting one.
+#define T_Profile_IconUnlocked  82130EE0   // (localClient, index) -> bool
+#define T_Profile_TitleUnlocked 82130EF0
+#define T_Profile_ItemUnlocked  82130FE8
+#define T_Unlock_GrantTitle     8239ADA0
+#define T_Unlock_GrantIcon      8239AE58
+// Special Ops' rank: the string table lookup (name, StringTable**) and the
+// rank table's name, which sub_82126810 loads.
+#define T_StringTable_GetAsset  822F13C8
+#define T_STR_RankTable         0x8200CA58u   // "sp/rankTable.csv"
+// The script's side of the same (unlock_rows.cpp): the player methods
+// getPlayerData and setPlayerData (the only code that names "GetPlayerData"
+// and "SetPlayerData" for sub_8221B7F8 and sub_8221B8F0, which read the path
+// from the call's arguments and the stats by sp/playerdata.def), the integer
+// a read hands back (sub_8221B7F8's case 3), the string of an argument
+// (sub_8221B660 reads the path's names with it) and the VM's state, whose
+// +0x10 is the first argument's slot and +0x18 the arguments' count
+// (sub_822B9898, the type of an argument, and sub_822B9A38, the count).
+#define T_Rank_Scr_GetPlayerData 82229F78   // (entity reference)
+#define T_Rank_Scr_SetPlayerData 8222A048   // (entity reference)
+#define T_Rank_Scr_AddInt        822B9A80   // (value)
+#define T_Rank_Scr_GetString     822B90D0   // (index) -> text
+#define T_Rank_ScrVm             0x83BA8D80u
 
 #elif defined(MW2_TITLE_MP) && !defined(MW2_VERSION_TU0)
 
@@ -2380,6 +2581,10 @@
 #define T_PS_VIEW_ANGLES          0x10Cu
 #define T_PS_VIEW_HEIGHT          0x11Cu
 #define T_PS_WEAPON               0x2B4u
+// pm_flags: 0x800 while the controls are frozen (seen in a bot's player state
+// through the countdown before a match, clear once it starts).
+#define T_PS_PM_FLAGS             0xCu
+#define T_PMF_FROZEN              0x800u
 // What the script's giveMaxAmmo (sub_8221CFB0, from the player method table at
 // 82028010) calls, in its order: the most rounds a player carries for a weapon,
 // the rounds he has outside the clip (the player state's fifteen {ammo type,
@@ -2398,6 +2603,28 @@
 #define T_USERCMD_WEAPON          0x14u
 #define T_USERCMD_WEAPON_SHIFT    16u
 #define T_USERCMD_MOVE            0x1Au
+
+// Everything unlocked (unlock_rows.cpp, docs/unlocks.md). sub_82286250
+// (stats, table, row) decides a row of mp/unlocktable.csv: a "title" or an
+// "icon" by its titleUnlocked / iconUnlocked bit, and anything by the rank
+// "experience" amounts to against column 2 and the challenges of column 3
+// ("name;name", each asked of challengeState by sub_82286178). Seven callers:
+// the script's isItemUnlocked (sub_82253558), sub_82286470 (controller, table,
+// row), which fetches the controller's stats for the menu's isItemUnlocked
+// (sub_822D0BF0), two that check a list of names (sub_82287F80, sub_82288068),
+// and three that walk the whole table to keep the title's books: sub_82286530
+// records what is unlocked when the stats arrive, sub_82286F50 marks what has
+// been unlocked since then as new in the stats (weaponNew, perkNew,
+// attachmentNew, camoNew, featureNew, titleNew, iconNew), and sub_82288110
+// sets titleUnlocked / iconUnlocked for the rows a rank or a challenge gave
+// and queues them for the menus' "unlocked" lists. The menu's getPlayerData
+// is sub_822CFE38 (controller, operands, first operand, result).
+#define T_Unlock_RowUnlocked    82286250   // (stats, table, row) -> bool
+#define T_Unlock_RowUnlockedForController 82286470   // (controller, table, row) -> bool
+#define T_Unlock_InitRows       82286530
+#define T_Unlock_MarkNew        82286F50
+#define T_Unlock_GrantCards     82288110
+#define T_UI_GetPlayerData      822CFE38   // (controller, operands, first, result)
 
 #else
 
@@ -2473,6 +2700,18 @@
 #define T_SAFE_AREA_MENU        "margin_horizontal"
 #define T_SAFE_AREA_NEXT        "offensive_warning"
 #define T_SAFE_AREA_WHOLE_SCREEN "set profileMenuOption_safeAreaHorz 1;set profileMenuOption_safeAreaVert 1;profile_menuDvarsFinish;resetViewport"
+
+// Everything unlocked (campaign_unlock_all.cpp, docs/unlocks.md). The level
+// unlock cheat is the title's own: sub_822B7F20 registers the dvar mis_cheat
+// ("Set when level unlock cheat is performed", a bool, off, no flags, so
+// never saved) and the leaf after it sets it. The menus' getProfileData is
+// sub_822BA470 (controller, operands, result), which looks one name up in the
+// profile's fields (sub_8213D660) and answers {type, value}.
+#define T_Mission_RegisterCheat 822B7F20
+#define T_Mission_UnlockCheat   822B7F60
+#define T_UI_GetProfileData     822BA470
+#define T_UI_PROFILE_FIRST_IS_ZERO 1
+#define T_UI_PROFILE_RESULT     r5
 
 #endif
 

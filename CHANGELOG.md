@@ -4,7 +4,191 @@ All notable changes to the Modern Warfare 2 Android native recompilation project
 
 ## [Unreleased]
 
+- **The performance readout shows no stray quotation marks.** In German,
+  Spanish, Indonesian, Italian, Japanese, Korean, Polish, Portuguese
+  (Brazil), Russian, Turkish and Chinese (simplified) the battery's charging
+  text and the "held to" line's "(auto)" showed a quotation mark on each side
+  (`" (charging, 80%)"` read `"(charging, 80%)"`), because the translations
+  escaped the quotes inside text Android already takes literally. English,
+  French and Arabic were right and are unchanged. `LocaleResourcesTest` now
+  fails a translation with a `\"` just inside the `"..."` wrapping.
+- **"CoD recompilation build tools" keeps its quotation marks in English.**
+  The setup's last screen and the build screen's done text named the tools
+  without them: Android drops a string's unescaped `"`, which the thirteen
+  translations escape and English did not.
+- **A small graphics chip: Advanced Warfare's smaller frame and the scene's
+  own rows (measured on a Skyth K56: Unisoc T620, Mali-G57 with one shader
+  core, driver r41p0; one run each way of the same build unless said).**
+  Two changes, a small chip's or a Mali's alone, and one switch:
+  - *Advanced Warfare draws the small chip's 960x540 frame and 768x432 scene*
+    (`MW2_SMALL_GPU`, `MW2_RENDER`): the frame is put into the sizes the
+    title hands `R_SetVidConfig`, as the scene already was
+    (`T_R_SetVidConfigOfSizes`), and its menus and HUD lay out in it. The
+    title's two full-screen passes after the scene were 23.5 ms of the
+    chip's 52 a frame at 1280x720. Seoul's drop pod: 17.9 frames a second
+    and 57.3 ms at the console's frame, 21.5 and 46.7 at 960x540.
+    `MW2_RENDER=1280x720` keeps the console's.
+  - *A frame held for two blanks can be presented once* (`MW2_HOLD_COPIES=0`,
+    off by default): at a limit of 30 on a 60 Hz screen every frame is
+    copied into the window and presented twice. Presented once, with the
+    next frame waiting for the blanks the system's Choreographer announces,
+    the K56 ran more frames but showed each later, the renderer a frame
+    further ahead of the screen (three runs each, with the second copy and
+    without): Call of Duty 4's The Bog 28.4 and 30.6 frames a second, 63
+    and 64 ms from the renderer's finish to the screen; Modern Warfare 3's
+    Black Tuesday 24.3 and 28.1, 76 and 92 ms; Modern Warfare 2's S.S.D.D.
+    20.9 and 23.6, 90 and 106 ms; Advanced Warfare's Seoul 21.3 and 22.4,
+    87 and 109 ms. Holding the renderer back as the full queue had (the
+    frame taken only once its blanks and its copy were done) gave the
+    frames back too, so the second copy stays.
+  - *The scene's passes cover the scene's rows in Modern Warfare 2 and 3*
+    (tight passes, a Mali's): both set the scene's stencil once a frame with
+    a rectangle over all 1,728 rows of the surface, which counted as a draw
+    and made every pass over the scene's surfaces load and store 1,448 rows
+    for the 432 the scene has. It is now drawn over the rows anything else
+    reaches, as a clearing rectangle is. Presented once: Modern Warfare 3
+    26.9 to 27.5 frames a second, 38.2 to 37.2 ms; Modern Warfare 2 23.3 to
+    24.4, 44.0 to 41.7. With the second copy, the default (three runs each
+    against the release before): Modern Warfare 3 23.8 to 24.3, Modern
+    Warfare 2 20.8 to 20.9, within the runs' spread.
+
+  Measured and left out: textures sampled three levels coarser
+  (`MW2_MIP_BIAS`, a measurement switch) took 0.3 ms off Call of Duty 4's
+  33.8 and 0.8 off Modern Warfare 3's 41.9, so a smaller texture format
+  (ETC2, ASTC, 16-bit) would give nothing back; `MW2_RELAXED_PIXELS` made
+  no difference in Advanced Warfare either (46.1 against 46.7 ms); a depth
+  attachment neither loaded nor stored in the passes that do not use it was
+  0.4 ms in Call of Duty 4 and is not kept; the sun's shadows are already
+  off on this chip (`MW2_ADAPTIVE`). Advanced Warfare without its depth of
+  field (`MW2_DOF=0`) is 6 ms a frame less at the console's frame and
+  `r_postfx_enable 0` 9 more, both another picture and neither a default.
+  Every shader of seven titles (7,760, each in 1,024 forms) translates to
+  the same bytes as before.
+- **Everything unlocked, in every game** (`MW2_UNLOCK_ALL`, now on unless it
+  is `0`; [docs/unlocks.md](docs/unlocks.md)). The app's Settings has one
+  "Unlock everything" switch for every game, on by default, on its last tab
+  (MULTIPLAYER, or UNLOCKS in a game without bots), and writes `1` or `0` for
+  every title's run; the Windows setup writes `MW2_UNLOCK_ALL=1` into `.env`
+  and Modern Warfare 2's launcher has EVERYTHING UNLOCKED on PROFILES. New
+  here: Modern Warfare 2's campaign and Special Ops (every mission, the
+  Museum, every Special Ops group) and Modern Warfare 3's campaign and Special
+  Ops (every mission and every Survival map) open through the title's own
+  level unlock cheat and a raised read of the rank, with nothing written to
+  the profile; a Survival match's script reads the raised rank as well, and
+  what it writes back as experience has the raise taken off. Modern Warfare
+  2's multiplayer has the unlock table's check answered (Create a Class, a
+  rank 70 weapon and the last camouflage at rank 1, carried in a match and in
+  a two-copy match through the relay). Modern Warfare 3's multiplayer no longer tells the title's own
+  bookkeeping "unlocked", so a title or emblem earned with the switch on is
+  still recorded and nothing is marked as new or unlocked in the stats.
+- **Setup carries on after "Allow from this source".** A player who turned the
+  switch on in Settings, when Android asked about the build tools, came back
+  to "The build tools were not installed" (Android had ended the question and
+  reported the session as aborted, "User rejected permissions") or to
+  "Waiting for your answer" with no question on the screen, and had to tap
+  Retry or Show Android's question again (seen in two of the games on the
+  Retroid Pocket Flip 2, Android 13). The app now asks Android's
+  question again by itself, once, when it finds the permission given that was
+  not when it asked (`ToolchainInstall.kt`, `ToolchainInstallTest`).
+- **Advanced Warfare has a Depth of field switch** (Settings → Graphics →
+  Advanced, and the game's Menu → Graphics; on by default, the console's
+  picture). Aiming down a sight blurs what is near the player (the title's
+  own depth of field), and players asked for a way to turn it off. Off is
+  `MW2_DOF=0`, the title's `r_dof_enable 0`, said at its first present and
+  again live whenever the switch is changed (`live::SetDepthOfField`, the
+  switch the runtime already had); it is part of Custom and the presets
+  put it back on. Seen on Windows in a bots match (Retreat, the Balanced
+  class's Bal-27 with its hybrid sight): with the switch on, the rock
+  beside the sight is soft when aiming and sharp from the hip; with
+  `MW2_DOF=0` the aimed picture is sharp and the hip picture is the same
+  as before ([docs/AW-BRINGUP.md](docs/AW-BRINGUP.md#depth-of-field-switch)).
+  Modern Warfare 2, Modern Warfare 3 and Call of Duty 4 have the dvar in
+  their executables as well; the switch was checked in Advanced Warfare
+  only, so it is offered there only.
+
 ### Changed
+- **A small graphics chip is offered frame-rate limits of 20 and 25.**
+  Where the game is drawn for a small chip (Small graphics chip mode, Auto:
+  a Mali of one or two shader cores), Settings and the game's menu offer 20
+  and 25 beside 30, 60 and faster; Auto stays the default and still stops
+  at 30. Measured on the K56 (60 Hz), one run each, frames a second and
+  frames late in about 95 s: The Bog 28.0 and 165 under 30, 25.6 and 34
+  under 25, 20.2 and 19 under 20 (D3D's interval of three); Black Tuesday
+  23.6 under 30, 25.1 under 25, 15.9 under 20; S.S.D.D. 20.3, 22.1, 14.1.
+  Under 20 a frame that misses its third blank waits for a fourth, so 20
+  suits only Call of Duty 4 there; an Auto that could go down to 20 held
+  all three titles at 14 to 20 and is not taken. The other chips are
+  offered what they were (`FrameRates.kt`, `FrameRatesTest`).
+- **A small Mali draws Call of Duty 4's models coarser sooner, a Mali's
+  depth pass and lit pass agree, and 20 frames a second is a pacing of the
+  console's (measured on the K56).** Call of Duty 4 has the PC game's
+  `r_lodScaleRigid` and `r_lodScaleSkinned`; the runtime finds the two and
+  writes `MW2_LOD_BIAS` into them, and a small graphics chip is given 3
+  where nothing asks for more (`runtime/model_detail.cpp`): The Bog's
+  opening view went from 4,600 draws and 37.3 ms of the chip a frame to
+  34.1 ms, 25.8 to 29.4 frames a second (one run each; 28.2 at 2). The
+  vertex modules' position was decorated with number 0, which is
+  RelaxedPrecision, where Invariant (18) was meant: a Mali's module now says
+  Invariant, and the black holes in the fronds of The Bog's palms at their
+  middle meshes are gone; the other forms keep the word they had, byte for
+  byte. `MW2_FPS_LIMIT=20` is paced as 30 is,
+  by D3D's present interval (three) and the window holding each frame for
+  three blanks, for a device that does not reach 30
+  (`tests/frame_rate_test.cpp`). Not
+  taken: limits on samplers' anisotropy and mip filtering and a mip bias
+  (no change on the K56: 35.1 ms either way), leaving out the two dozen
+  points a frame that write nothing (33.8 ms against 34.1), and
+  `MW2_UNTESTED_PROGRAMS=1` again (34.7 ms against 35.3, and the black
+  behind the grass). None of the three titles draws a shadow map on the
+  K56 with the sun's shadows off ([switches.md](docs/switches.md)).
+- **A Mali is drawn for as a tile-based chip (measured on a Skyth K56:
+  Unisoc T620, Mali-G57 with one shader core, driver r41p0).** A rendering
+  instance covers the part of its surfaces the draws reach, not all 2,048
+  rows of them, and a resolve's clear is of those rows (`MW2_TIGHT_PASSES`);
+  a draw that writes no colour stays in the instance open over its depth
+  surface (`MW2_DEPTH_ONLY_STAYS`: Modern Warfare 3 went from 27 instances a
+  frame over the scene's surfaces to 4); and the scene may step down to 42%
+  of its width while the chip is half a frame and more behind at 58%
+  (`MW2_SCENE_FLOOR`). The three are a Mali's defaults and off elsewhere,
+  where the commands are what they were. A pixel program built without the
+  alpha test for draws with the test off (`MW2_UNTESTED_PROGRAMS=1`) is
+  there to be asked for and off everywhere: on the K56 it drew Call of Duty
+  4's The Bog black behind the grass along the horizon. Measured on the K56
+  at the level's opening view against the code before (three runs of the old
+  code each, two or three of this): Modern Warfare 3's Black Tuesday from 7.8
+  to 13.7 frames a second, Call of Duty 4's The Bog from 14.1 to 17.5
+  ([switches.md](docs/switches.md)).
+- **A small Mali is given a smaller frame, and every Mali a shorter way to
+  the screen (measured on the K56).** The frame went to the window by a
+  copy, a compute pass over the copy for the display's colour table, and a
+  stretched copy into the swapchain: 6.4 to 7.9 ms and 3 ms of every frame
+  on the K56's one shader core, the time `MW2_TIME_PASSES` could not name.
+  On a Mali the frame is now drawn through the table into the window's
+  image in one rendering instance (`MW2_FRAME_DRAWN`, 1.9 ms), the swapchain
+  is the frame's size and the compositor scales it (`MW2_WINDOW_FRAME`), and
+  the barriers around what shaders sample name the fragment stage alone
+  until a vertex program samples a texture (`MW2_FRAGMENT_READS`). A Mali of
+  one or two shader cores, by the kernel's count, is drawn for as a small
+  chip (`MW2_SMALL_GPU`, and Small graphics chip mode in Settings: auto, on,
+  off, in 14 languages): Call of Duty 4, Modern Warfare 3 and Modern Warfare
+  2 draw a 960x540 frame, menus and HUD in it, and a 768x432 scene, so each
+  of the title's own full-screen passes is 56% of the pixels (Call of Duty
+  4's, three draws, went from 12.4 to 7.1 ms). `MW2_RENDER` takes a frame of
+  the console's shape in Call of Duty 4 and Modern Warfare 3 for it.
+  A Mali's pixel shaders read their draw's record as texels, as an Adreno's
+  under Turnip do (`MW2_PIXEL_TEXELS`: 5 ms of a 43 ms frame there).
+  `MW2_RELAXED_PIXELS=1` marks pixel programs' colour arithmetic
+  `RelaxedPrecision` and is off everywhere: it changed nothing the K56's
+  chip took. Elsewhere than on a Mali the commands, the shaders and the
+  swapchain are what they were ([switches.md](docs/switches.md)).
+- **On a chip with two big cores the title's threads may use every core.**
+  They were held to the two with the renderer's, which were both full while
+  six little cores idled: the renderer's thread took 57 ms a frame in Call of
+  Duty 4 on the K56 and takes 24 (`runtime/platform.cpp`). A chip with more
+  than two performance cores is laid out as before.
+- **`MW2_TIME_PASSES` says what ended each rendering instance** and counts
+  the draws by alpha test, and names the marks at a resolve's start and a
+  submission's end apart.
 - **Each game's app has an icon and a name of its own on the home screen.**
   The icons were one emblem in a different accent, hard to tell apart in a
   row. Now each is that emblem made the game's own (`tools/app_icons.py`; no
@@ -18,6 +202,91 @@ All notable changes to the Modern Warfare 2 Android native recompilation project
   the reports) ([android.md](docs/android.md#the-guided-setup-setupkt-setupactivitykt)).
 
 ### Fixed
+- **Call of Duty 4's first visit to The Bog no longer stands still on a
+  small Mali** (`runtime/gpu/vulkan/shader_translator.cpp`). The water's
+  pixel program has three of the sequencer's own loops, which went through
+  the dispatcher; a K56's Mali-G57 took 87 to 114 s over that pipeline, and
+  with one creation at a time every pipeline after it waited, so the frame's
+  surfaces were skipped and the picture stood still, grey or dark red with
+  smeared HUD text, from about 70 s of a run with no pipeline cache (every
+  such K56 run since MaliPerf2, 0 of the cached ones). Such loops are now
+  structured loops: 250 ms. The log names any pipeline draws still wait for
+  at exit, and once per pipeline (`runtime/said_once.h`) one a draw asked
+  for whose shaders were not loaded, not once per frame.
+- **The renderer's thread reads far less texture memory again**
+  (`runtime/gpu/vulkan/texture_cache.cpp`). Two things. Since every
+  rewritten texture is read where a frame first binds it, the read of only
+  the pages written was never taken: the 2 MB model lighting volume was
+  read, swapped and staged whole every frame in every title (no run of the
+  release suite logged a part read). The bind's read now takes the written
+  pages' boxes, as a segment's end did (`MW2_TEXTURE_PARTS=0` reads whole).
+  And a fetch constant whose bytes an image is already held of, at another
+  address, takes that image instead of a second read, decode and upload: a
+  compacting image pool gives a texture a new address at every move
+  (`MW2_TEXTURE_SAME_BYTES=0` uploads as before). On the AYN Thor
+  (`visualqa.py suite <scenario> --frame-log`, the same `.vq` app with
+  `--switch MW2_TEXTURE_PARTS=0` and without, order alternated; frames a
+  second of play, seconds under 108 of the seconds played, the slowest
+  hundredth of the frame log's world frames, the renderer's thread; every
+  run PASS with the same notes both ways):
+
+  | | whole reads | part reads |
+  |---|---|---|
+  | Modern Warfare 2, S.S.D.D. | 114.2, 17 of 85, 40.3, 4.96 ms | 117.8, 1, 41.1, 4.09 ms |
+  | Modern Warfare 3, Black Tuesday | 114.1, 15 of 76, 31.3, 6.02 ms | 116.8, 2, 34.9, 4.59 ms |
+  | Call of Duty 4, The Bog | 118.0, 0 of 85, 38.6, 4.79 ms | 118.6, 0, 38.7, 3.44 ms |
+  | Advanced Warfare, Induction | 117.7, 1 of 140, 27.9, 4.36 ms | 117.8, 2, 28.8, 3.78 ms |
+
+  (3,700 to 14,000 part reads a run; the same-bytes rule was on in both
+  columns, 216 fetch constants in The Bog.)
+- **A thumb rolling off "down" onto "right" in the in-game menu changes no
+  setting** (`GameMenu.kt`, `MenuPush`). The Graphics page's rows wrap from
+  the last to Preset, where one step right of Automatic is Battery saver: 30
+  frames a second with the display in its 60 Hz mode. The Thor's owner's
+  video shows that in the Zombies menu: the focus runs down the page, lands
+  on Preset, which reads Battery saver, and goes back up; the game's counter
+  is at 30 and the Thor's own at 60 for 27 s until Preset is put back (his
+  log has the same `MW2_FPS_LIMIT=30`). That is what looked like a menu held
+  at 60: the same menu ran at 119 for 90 s here. That the step right was a
+  rolling thumb is read from the video, not known. A push across now counts
+  only while the pad points neither up nor down, hat, stick or keys
+  (`MenuPushTest`).
+- **A game played from its .iso file no longer loses the file and restarts
+  itself without end.** On the owner's AYN Thor, a test build kept
+  opening and closing. Its runs had no `MW2_DISC_IMAGE` and no `disc image:`
+  line, so D:\ was the game folder of two executables. Each run ended
+  "Could not find zone 'D:\code_post_gfx.ff'", started itself again to show
+  that, and failed at once ("Could not load default asset '$white'"). The
+  game folder, the disc images and the chosen image were keys of the shared
+  preferences, which the launcher's process and the game's both write whole
+  (`MODE_MULTI_PROCESS`), so one process's copy could put back an older file.
+  They now live in `files/install-place.properties` (`InstallPlace.kt`):
+  every change is read, made and renamed into place under a lock that every
+  process takes. They move there once, out of the preferences. The image
+  last played from is kept when the setting is emptied. A game folder of
+  executables alone with no image set takes the image again
+  (`DiscRecovery.kt`): first the image it was played from or chosen, then
+  one in that image's folder or in a Download folder, and from the launcher
+  any image of this game down the storage that is the whole supported disc.
+  When none is found, the run is not started and the player gets "Choose
+  the .iso file". Unit tests cover writes from another process and the game
+  folder check (`InstallPlaceTest`, `DiscRecoveryTest`).
+- **Building the game code on the phone works when the phone's language is
+  Arabic (C0069).** A Galaxy S25 Ultra (SM-S938B,
+  Android 17) in Arabic failed every build of Advanced Warfare 0.1.11 in
+  XenonRecomp with `toml::v3::ex::parse_error: could not determine value
+  type`. The jump tables the app adds to the switch-tables file
+  (`InTextTables.kt`, Advanced Warfare and Call of Duty 4 among the titles)
+  wrote the register with `%d` in the phone's
+  language, so the file said `r = ٣`; Persian and Hindi with Devanagari
+  digits do the same. They are written in ASCII digits now, as are the build
+  report's times (`٢٦٫٠ s`) and the other text the app writes for programs
+  (SHA-256 names, console folder names, the default player name's tag). The
+  native side calls no `setlocale`. `MachineTextLocaleTest` writes each under
+  Arabic, Persian, Hindi (Devanagari) and German. On the Retroid Pocket
+  Flip 2 with the system language set to Arabic, an app built from this
+  change built both of Advanced Warfare's libraries from nothing in 711 s
+  (the four added tables say `r = 8`, `19`, `20`, `10`).
 - **A thread's stack that the unwinder cannot finish no longer ends the run
   (C0062), untested on the phone.** A motorola XT2611-1 (Snapdragon SM8845,
   Android 17) died twice of SIGILL (si_code 2, ILL_ILLOPN) in MW3 0.1.16 at
@@ -33,6 +302,18 @@ All notable changes to the Modern Warfare 2 Android native recompilation project
   `unwind-guard-test` on the PC, and in qemu-aarch64 `-cpu max`, where the NDK
   r28 libunwind re-checking an already-checked return address takes this
   SIGILL at its `autia1716`.
+- **The driver self-test waits for its frame before reading it back, so a
+  Mali's own driver passes it.** The test's render pass had no dependency
+  from its colour writes to the copy after it, and the copy then read the
+  image before a tiler had stored its tiles: every pixel came back black
+  (#000000 or #020000), the clear colour too, on every Mali in the players'
+  logs (G57, G77, G715, G925), while the game drew on the K56's driver and a
+  G715 player played at 60 FPS on his, and the app told them that no driver
+  had passed. Seen on a Skyth
+  K56 (Mali-G57 MC1, r41p0): 9135b0d2 fails the test with six black pixels,
+  this change passes it with all six right
+  (`runtime/gpu/vulkan/selftest.cpp`: a subpass dependency to the transfer
+  and a barrier from the copy to the host).
 - **exit() from a driver or the title ends the run with a report instead of
   a crash in Android's audio library (C0057), untested on the phone.** A
   Retroid Pocket 4 Pro (Mali-G77, Android 13) on its own Vulkan driver died
@@ -163,6 +444,16 @@ All notable changes to the Modern Warfare 2 Android native recompilation project
   progress on the setup's screen; the dirty-disc message says when an image
   was found identical, as the image is then not the cause
   ([android.md](docs/android.md#a-disc-read-error-dirty-disc)).
+- **A cut-short image is a dirty disc for Call of Duty 4 as well.** Its
+  engine does not ask the console for the error screen: a missing zone is
+  `Com_Error` ("Could not find zone"), the message is left as launch data
+  and the title starts its own executable again, which the app took for the
+  other executable and ran as a new run. That run, the newest in the log,
+  said nothing of the disc, and the screen stayed black. The image's reader
+  now keeps the files its directories name whose data lies past the end of
+  the copy (`Source::CutOff`, `ReadVolume::CutOff`); a title that is refused
+  one and then ends on an error this way gets the same line in the log and
+  its run ends, instead of starting again (`runtime/kernel/dirty_disc.h`).
 - **Rumble on the phone's vibrator follows the shot and holds through
   sustained fire (C0031).** The title sets the motors every frame. The app
   started a new 160 ms vibration for every change (24 for one M4 shot in
@@ -783,6 +1074,17 @@ All notable changes to the Modern Warfare 2 Android native recompilation project
   chosen a driver finds the bundled one in the list, and the black screen's
   message offers it in place of an imported driver that failed. Untested
   on an Android 10 or 11 phone (docs/android.md, "Older Snapdragons").
+- **Bots (Modern Warfare 3, Modern Warfare 2, Call of Duty 4): a bot no
+  longer hangs in the air for minutes.** A bot that jumped to get past
+  something could stay where the jump ended, 40 units over the floor and
+  unable to move a unit whatever it pressed, until something killed it
+  (seen on Dome, Seatown and Terminal, on the PC and the Flip 2). A bot that
+  has not moved at all for three seconds, one of which it pressed to move,
+  is now put back where it last walked freely and takes another way; the
+  log says `was wedged at ... back to ...`. Measured with six bots on three
+  Modern Warfare 3 and five Modern Warfare 2 maps: the bots walk between
+  points, chase and change floors without path data
+  (`runtime/bots.cpp`, docs/multiplayer.md).
 - **Advanced Warfare: the drop pod's screens no longer vanish for a frame.**
   In Induction's pod the screens over the window went and the window showed
   washed white for one frame, a few times a descent (14 times in 150 s at

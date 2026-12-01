@@ -219,6 +219,13 @@
         <item>Desactivadas</item>
     </string-array>
     <string name="sun_shadows_hint">Las sombras del sol cuestan una quinta parte o más de cada fotograma. Auto las muestra donde medio minuto de juego mantuvo los FPS con margen; Activado las mantiene con menos FPS; Desactivado nunca las dibuja.</string>
+    <string name="small_gpu">Modo para chip gráfico pequeño: %1$s</string>
+    <string name="small_gpu_hint">Para teléfonos y consolas portátiles con un chip gráfico pequeño. El juego dibuja una imagen más pequeña, con sus menús y su HUD, y la pantalla la amplía: más suave y más rápida. Auto lo activa con un chip Mali de uno o dos núcleos. Se aplica la próxima vez que se inicie el juego.</string>
+    <string name="depth_of_field">Profundidad de campo: %1$s</string>
+    <string name="depth_of_field_hint">El desenfoque del juego para lo que está fuera de foco, como lo que tienes cerca al apuntar por una mira. Desactivado lo quita: uno o dos milisegundos del chip gráfico por fotograma donde una escena lo usa, y una imagen más nítida.</string>
+    <string name="menu_depth_of_field">Profundidad de campo</string>
+    <string name="preset_lowest">Mínimo</string>
+    <string name="preset_lowest_line">Sin sombras del sol, sin profundidad de campo y con una escena 3D más pequeña, a los FPS más altos que mantenga este dispositivo: para dispositivos a los que los otros ajustes les quedan grandes.</string>
     <string name="sharpening">Nitidez: %1$d%%</string>
     <string name="sharpening_off">Nitidez: desactivada</string>
     <string name="sharpening_hint">Enfoca la imagen al ampliarla a la pantalla, lo que recupera parte del detalle que la ampliación difumina; entre 80 y 100% imita mejor una imagen dibujada al tamaño real de la pantalla. El juego se muestra entonces a la resolución completa de la pantalla, diga lo que diga la escala de resolución. Cuesta entre un tercio y medio milisegundo del chip gráfico por fotograma: unos pocos FPS donde el chip ya está al límite.</string>
@@ -314,10 +321,7 @@
     <string name="section_bots">Bots</string>
     <string name="section_unlocks">Desbloqueos</string>
     <string name="section_matches">Partidas</string>
-    <string name="unlock_all_items">Desbloquear todos los camuflajes y objetos</string>
-    <string name="unlock_all_items_hint">Puedes elegir cualquier arma, accesorio, camuflaje, retícula, competencia, ventaja, equipo, racha de muertes, racha del paquete de ataque, título y emblema sea cual sea tu rango, y hay quince clases personalizadas. Solo este dispositivo lo ve así: no se escribe nada en las estadísticas y, al desactivarlo, vuelve a mostrarse lo que realmente has ganado. Se aplica la próxima vez que se inicie el juego.</string>
-    <string name="unlock_all_items_aw">Desbloquear todos los objetos</string>
-    <string name="unlock_all_items_hint_aw">En Xbox LIVE puedes elegir cualquier arma, accesorio, ventaja, habilidad Exo, lanzador, racha de puntos y comodín sea cual sea tu rango (System Link ya los muestra todos). Solo este dispositivo lo ve así: no se escribe nada en las estadísticas y, al desactivarlo, vuelve a mostrarse lo que realmente has ganado. Se aplica la próxima vez que se inicie el juego.</string>
+    <string name="unlock_everything_hint">Todo lo que el juego bloquea tras el rango o el progreso se puede usar desde el principio: armas, accesorios, ventajas, rachas, equipo, camuflajes, títulos, emblemas y clases personalizadas en el multijugador, y las misiones y los modos cooperativos de la campaña. Lo que has ganado tú se conserva (se guarda una copia antes de que el juego cambie nada tuyo) y, al desactivarlo, vuelve la progresión normal del juego. Se aplica la próxima vez que se inicie el juego.</string>
     <string name="camo_packs">Paquetes de camuflajes</string>
     <string name="camo_packs_hint">Camuflajes extra, que aparecen debajo de Oro en Create a Class junto a los del juego. Mira los packs y quién los hizo, desactiva alguno o añade un mod de camuflaje de PC que hayas descargado.</string>
     <string name="bot_count">Bots en mis partidas: %1$d</string>
@@ -716,7 +720,7 @@
     <string name="hud_close">[▲ Cerrar]</string>
     <string name="hud_console">[⚡ CMD]</string>
     <string name="hud_not_known">N/D</string>
-    <string name="hud_battery_charging">"\" (cargando, %1$d%%)\""</string>
+    <string name="hud_battery_charging">" (cargando, %1$d%%)"</string>
     <string name="hud_ram_value">%1$d MB (app) / %2$d MB (total)</string>
     <string name="hud_section_fps">FPS / TIEMPO DE FOTOGRAMA</string>
     <string name="hud_presented">Mostrados: %1$s fotogramas  ·  %2$s</string>
@@ -732,7 +736,7 @@
     <string name="hud_ram">RAM de la app / del dispositivo: %1$s</string>
     <string name="hud_render">Renderizado a: %1$d×%2$d  •  Pantalla: %3$d Hz</string>
     <string name="hud_held">Limitado a: %1$d FPS</string>
-    <string name="hud_held_auto">"\" (auto)\""</string>
+    <string name="hud_held_auto">" (auto)"</string>
     <string name="hud_gpu">GPU: %1$s ms</string>
     <string name="hud_scene">Escena: %1$d%%</string>
     <string name="hud_limit">Límite: %1$s</string>
@@ -765,4 +769,6 @@
     <string name="driver_rescue_broken">Se sabe que falla con este juego en el chip de este teléfono.</string>
     <string name="driver_rescue_use">Usar el recomendado</string>
     <string name="driver_rescue_keep">Mantener el mío</string>
+    <string name="status_disc_not_set">%1$s se juega desde su archivo .iso y no hay ninguno configurado: la carpeta del juego solo tiene los ejecutables y el archivo .iso no se encontró donde estaba ni en Download. Elígelo de nuevo; tus partidas guardadas se conservan.</string>
+    <string name="choose_disc_image">Elegir el archivo .iso</string>
 </resources>

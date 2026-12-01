@@ -47,6 +47,7 @@ bool  vk::textures::Readback(uint64_t, std::vector<uint8_t>&, const char** error
 }
 uint64_t vk::textures::NoteDrawnInWorld(uint64_t id) { return id; }
 void vk::textures::NewFrame() {}
+void vk::textures::ReadBy(uint32_t) {}
 void vk::textures::Report() {}
 void* vk::textures::EndSegment() { return nullptr; }
 void* vk::textures::EndSubmission() { return nullptr; }
@@ -248,6 +249,9 @@ namespace
         // already recorded with it, and goes once idle.
         bool orphaned = false;
         uint64_t lastBound = 0;               // the frame, for eviction
+        // The frame it last became the image of another fetch constant with
+        // the same bytes (TakeHeld): once a frame at most.
+        uint64_t takenFrame = ~uint64_t(0);
     };
 
     // Sixteen frames is a quarter of a second at sixty: long enough to be cheap,
@@ -300,6 +304,9 @@ namespace
 
         uint64_t frame = 0;
         uint64_t refreshed = 0, resigned = 0, invalidatedByWrites = 0;
+        // Fetch constants answered by an image held of the same bytes at
+        // another address (TakeHeld), and the bytes not uploaded for it.
+        uint64_t sameBytes = 0, sameBytesSize = 0;
         uint64_t signNanos = 0;                       // spent signing, all textures
         uint64_t unchangedByWatch = 0;   // checks the write watch answered without signing
 
@@ -343,6 +350,10 @@ namespace
         // held once.
         std::unordered_map<std::array<uint32_t, 6>, uint64_t, WordsHash> byFetch;
         std::unordered_map<std::array<uint32_t, 6>, uint64_t, WordsHash> byContent;
+        // The images read from a fetch constant, by its content less its two
+        // addresses (ShapeOf): what an image held of the same bytes at
+        // another address is found by.
+        std::unordered_multimap<std::array<uint32_t, 6>, uint64_t, WordsHash> byShape;
         // In front of byFetch, which was 3.6% of the ring consumer on its own:
         // a segment asks for the same few hundred constants over and over, so
         // most lookups are answered here by one multiply and a compare of the
@@ -638,13 +649,16 @@ namespace
         staging = StagingBuffer{};
     }
 
+    // The stages that sample a texture, for the barriers either side of a
+    // copy into one (vk::textures::ReadBy).
+    std::atomic<uint32_t> g_readers{ VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT };
+
     // The copy and the barriers either side of it. The image's earlier
     // contents are not kept, but its earlier readers -- a submission still
     // running, or the draws of this one before it -- are waited for.
     void RecordCopy(VkCommandBuffer cmd, Image& image, VkBuffer source, VkDeviceSize offset)
     {
-        constexpr VkPipelineStageFlags kShaders =
-            VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        const VkPipelineStageFlags kShaders = g_readers.load(std::memory_order_relaxed);
         vk::util::Barrier(cmd, image.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
                           kShaders, VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -733,8 +747,7 @@ namespace
                          const std::vector<gpu::TextureBox>& boxes,
                          const std::vector<size_t>& offsets)
     {
-        constexpr VkPipelineStageFlags kShaders =
-            VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        const VkPipelineStageFlags kShaders = g_readers.load(std::memory_order_relaxed);
         vk::util::Barrier(cmd, image.image, VK_IMAGE_ASPECT_COLOR_BIT,
                           VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
@@ -905,6 +918,11 @@ namespace
         info.minLod = float((key >> 17) & 15);
         info.maxLod = gpu::TextureFilter((key >> 4) & 3) == gpu::TextureFilter::BaseMap
                         ? info.minLod + 0.25f : VK_LOD_CLAMP_NONE;
+        // MW2_MIP_BIAS=<levels>: every texture is sampled that many levels
+        // coarser than its derivatives ask (a measurement: what a frame's
+        // time owes to the texels fetched).
+        static const float bias = float(env::Real("MW2_MIP_BIAS"));
+        info.mipLodBias = bias;
         // 1:1 is no anisotropy; 2:1 and up double each step. Only a sample
         // whose LOD comes from derivatives filters along them, which is the
         // hardware's rule too.
@@ -1335,6 +1353,7 @@ void vk::textures::Shutdown()
     g.byFetch.clear();
     g.fetchGeneration++;
     g.byContent.clear();
+    g.byShape.clear();
     g.samplerList.clear();
     g.samplerIndex.clear();
     DestroyImage(g.fallback);
@@ -1557,6 +1576,16 @@ namespace
         if (!image.emptySince) image.emptySince = g.frame ? g.frame : 1;
     }
 
+    // A fetch constant's content (ContentOf) less its two addresses, which
+    // it holds in units of 4 KB: what two textures of the same size, format
+    // and layout in different places have in common.
+    std::array<uint32_t, 6> ShapeOf(std::array<uint32_t, 6> content)
+    {
+        content[1] &= 0xFFFu;
+        content[5] &= 0xFFFu;
+        return content;
+    }
+
     // Every name the cache knows the image by, forgotten: the next bind of
     // any of its fetch constants makes an image anew (Upload).
     void Unname(uint64_t id, const Image& image)
@@ -1570,6 +1599,9 @@ namespace
         if (auto entry = g.byContent.find(image.content);
             entry != g.byContent.end() && entry->second == id)
             g.byContent.erase(entry);
+        const auto [from, to] = g.byShape.equal_range(ShapeOf(image.content));
+        for (auto shape = from; shape != to; ++shape)
+            if (shape->second == id) { g.byShape.erase(shape); break; }
     }
 
     // Unnamed, but kept as it is: draws already recorded name it by its id,
@@ -2021,6 +2053,11 @@ namespace
         }
         image->restageDue = false;
         Reread job(id, *image);
+        // Only the pages written since it was staged, when those are known
+        // (BoxesToRead), as the end of a segment reads it: since every
+        // rewritten texture is read here, at its bind, this is the read the
+        // model lighting volume gets every frame.
+        job.boxes = BoxesToRead(*image);
         job.measure = true;
         PrepareAll(&job, 1);
         if (!Restage(job)) return;
@@ -2353,6 +2390,80 @@ namespace
     }
 }
 
+namespace
+{
+    // What Upload has signed of a fetch constant's memory.
+    struct Signed
+    {
+        size_t baseBytes = ~size_t(0), mipBytes = 0;
+        uint64_t signature = 0;
+    };
+
+    // The image held of these very bytes under another address, made the
+    // image of this fetch constant in place of a second one read, decoded
+    // and uploaded; zero when there is none. A title that keeps its streamed
+    // images in a compacting pool gives a texture a new address whenever the
+    // pool moves it, and the bytes there are the ones the cache holds: in
+    // five minutes of Black Ops' Operation 40, 86 of every 100 textures
+    // uploaded were bytes an image was already held of, 13 GB of them. The
+    // image takes the new name and loses its old one, so a title that binds
+    // the old address again gets an image for it as before; at most once a
+    // frame, so that two textures of the same bytes bound in turn end with
+    // an image each. `watchStamp` is the watch taken on the memory before
+    // any of it is signed here. MW2_TEXTURE_SAME_BYTES=0 uploads as before.
+    uint64_t TakeHeld(const gpu::TextureFetch& fetch, const std::array<uint32_t, 6>& key,
+                      const std::array<uint32_t, 6>& content, const gpu::TextureExtents& extents,
+                      const uint8_t* base, const uint8_t* mips, uint64_t watchStamp, Signed& sign)
+    {
+        static const bool on =
+            !env::Text("MW2_TEXTURE_SAME_BYTES") || env::Flag("MW2_TEXTURE_SAME_BYTES");
+        if (!on || !base || !extents.baseBytes) return 0;
+        const auto [from, to] = g.byShape.equal_range(ShapeOf(content));
+        for (auto held = from; held != to; ++held)
+        {
+            const uint64_t id = held->second;
+            Image& image = g.images[size_t(id - 1)];
+            // The ranges a read of this fetch constant would take: the
+            // image's, for one of the same shape.
+            const size_t mipBytes = mips && image.levels.size() > 1 ? extents.mipBytes : 0;
+            if (!image.image || image.borrowed || image.orphaned || image.pinned || image.skin ||
+                image.restageDue || image.takenFrame == g.frame ||
+                image.sourceBytes != extents.baseBytes || image.mipBytes != mipBytes)
+                continue;
+            if (sign.baseBytes != extents.baseBytes || sign.mipBytes != mipBytes)
+                sign = { extents.baseBytes, mipBytes,
+                         SignSource(extents.baseAddress, extents.baseBytes, extents.mipAddress,
+                                    mipBytes) };
+            if (sign.signature != image.signature) continue;
+            const uint32_t sampler = SamplerIndexFor(SamplerKey(fetch, image.minLevel));
+            if (!sampler) return 0;
+
+            Unname(id, image);   // `held` with it
+            image.names.assign(1, key);
+            image.content = content;
+            image.address = extents.baseAddress;
+            image.mipAddress = mipBytes ? extents.mipAddress : 0;
+            std::memcpy(image.fetchWords, fetch.d, sizeof image.fetchWords);
+            // It shows this memory as it was signed under this watch; the
+            // boxes of its pages are another place's.
+            image.watchStamp = watchStamp;
+            image.checkedFrame = g.frame;
+            image.signPeriod = 1;
+            NoteStaged(image);
+            image.boxesAsked = false;
+            image.pageBoxes.clear();
+            image.takenFrame = image.lastBound = g.frame;
+            image.boundSegment = g.segment;
+            g.byContent[content] = id;
+            g.byShape.emplace(ShapeOf(content), id);
+            g.sameBytes++;
+            g.sameBytesSize += image.bytes;
+            return g.byFetch[key] = id | (uint64_t(sampler) << kSamplerShift);
+        }
+        return 0;
+    }
+}
+
 uint64_t vk::textures::Upload(const gpu::TextureFetch& fetch, const char** error)
 {
     if (!g.device && !Initialise()) { if (error) *error = "no device"; return kNone; }
@@ -2410,6 +2521,9 @@ uint64_t vk::textures::Upload(const gpu::TextureFetch& fetch, const char** error
     // Watched before it is read, so a write after the read shows.
     const uint64_t watchStamp = TrackSource(extents.baseAddress, base ? extents.baseBytes : 0,
                                             extents.mipAddress, mips ? extents.mipBytes : 0);
+    Signed sign;
+    if (const uint64_t held = TakeHeld(fetch, key, content, extents, base, mips, watchStamp, sign))
+        return held;
     gpu::TextureData data = gpu::ReadTexture(fetch, base, mips);
     if (!data.ok)
     {
@@ -2435,7 +2549,9 @@ uint64_t vk::textures::Upload(const gpu::TextureFetch& fetch, const char** error
     const size_t baseBytes = base ? extents.baseBytes : 0;
     const size_t mipBytes = mips && data.levels.size() > 1 ? extents.mipBytes : 0;
     const uint64_t signature =
-        SignSource(extents.baseAddress, baseBytes, extents.mipAddress, mipBytes);
+        sign.baseBytes == baseBytes && sign.mipBytes == mipBytes
+            ? sign.signature
+            : SignSource(extents.baseAddress, baseBytes, extents.mipAddress, mipBytes);
     // `picture` is the replacement, or null for the title's own bytes. A
     // replacement has every level, whichever of the title's have arrived.
     const auto make = [&](const gpu::TextureData* picture) {
@@ -2469,6 +2585,7 @@ uint64_t vk::textures::Upload(const gpu::TextureFetch& fetch, const char** error
         uploaded->xenosFormat = fetch.Format();
         uploaded->watchStamp = watchStamp;
         std::memcpy(uploaded->fetchWords, fetch.d, sizeof uploaded->fetchWords);
+        if (!skin && baseBytes) g.byShape.emplace(ShapeOf(content), id);
         uploaded->skin = skin;
         uploaded->frame = frame;
         if (skin) gpu::replace::Applied();
@@ -2807,9 +2924,15 @@ void vk::textures::Report()
          " another sampler state of an image already held",
          (unsigned long long)g.stale, (unsigned long long)(g.staleBytes >> 20),
          (unsigned long long)g.staleNotReally, (unsigned long long)g.shared);
+    if (g.sameBytes)
+        LOGI("textures: %llu fetch constants were the bytes of an image already held, at another"
+             " address, and took it: %llu MB not read and uploaded again",
+             (unsigned long long)g.sameBytes, (unsigned long long)(g.sameBytesSize >> 20));
     if (g.markedEmpty)
         LOGI("textures: %llu binds painted magenta (MW2_MARK_EMPTY)",
              (unsigned long long)g.markedEmpty);
 }
+
+void vk::textures::ReadBy(uint32_t stages) { g_readers.store(stages, std::memory_order_relaxed); }
 
 #endif  // MW2_HAVE_VULKAN

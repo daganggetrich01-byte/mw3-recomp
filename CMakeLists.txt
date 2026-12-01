@@ -60,13 +60,13 @@ if(BUILD_TESTING)
     mw3_runtime_test(kernel_threads_test runtime/kernel/threads.cpp runtime/kernel/objects.cpp)
     mw3_runtime_test(kernel_objects_test runtime/kernel/objects.cpp)
     mw3_runtime_test(kernel_files_test runtime/kernel/files.cpp runtime/kernel/volume.cpp runtime/kernel/objects.cpp
-                     runtime/kernel/durable.cpp runtime/install/crypto.cpp launcher/disc.cpp)
+                     runtime/kernel/durable.cpp runtime/kernel/dirty_disc.cpp runtime/install/crypto.cpp launcher/disc.cpp)
     # The same as Advanced Warfare's runtimes have it: with its language
     # folders (runtime/kernel/files.cpp, LanguageName), the campaign's and
     # the multiplayer's.
     foreach(awTest aw awmp)
         add_executable(kernel_files_${awTest}_test tests/kernel_files_test.cpp runtime/kernel/files.cpp runtime/kernel/volume.cpp
-                       runtime/kernel/objects.cpp runtime/kernel/durable.cpp runtime/install/crypto.cpp launcher/disc.cpp)
+                       runtime/kernel/objects.cpp runtime/kernel/durable.cpp runtime/kernel/dirty_disc.cpp runtime/install/crypto.cpp launcher/disc.cpp)
         target_include_directories(kernel_files_${awTest}_test PRIVATE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/tests/stubs")
         target_compile_definitions(kernel_files_${awTest}_test PRIVATE AW_TITLE=1)
         if(Threads_FOUND)
@@ -86,8 +86,15 @@ if(BUILD_TESTING)
     # port's Exo Zombies bots' script is loaded in that mode's matches alone
     # (C0022).
     mw3_runtime_test(aw_game_type_test)
+    # What Call of Duty 4's menus read while everything is unlocked
+    # (MW2_UNLOCK_ALL): never less than the player has, and no write that
+    # would keep an item unlocked with the switch off.
+    mw3_runtime_test(iw3_unlocks_test)
+    # MW2_UNLOCK_ALL in Advanced Warfare: which rows of the stats table are put
+    # in the player's inventory.
+    mw3_runtime_test(aw_unlock_items_test)
     mw3_runtime_test(kernel_dpc_test runtime/kernel/dpc.cpp runtime/kernel/objects.cpp)
-    mw3_runtime_test(kernel_xam_test runtime/kernel/xam.cpp runtime/kernel/objects.cpp)
+    mw3_runtime_test(kernel_xam_test runtime/kernel/xam.cpp runtime/kernel/objects.cpp runtime/kernel/dirty_disc.cpp)
     mw3_runtime_test(kernel_sync_test runtime/kernel/sync.cpp runtime/kernel/objects.cpp)
     mw3_runtime_test(kernel_input_test runtime/kernel/input.cpp runtime/console_queue.cpp)
     mw3_runtime_test(kernel_profile_test runtime/kernel/profile.cpp runtime/kernel/durable.cpp)

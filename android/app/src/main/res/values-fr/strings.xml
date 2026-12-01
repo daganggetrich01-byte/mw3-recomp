@@ -219,6 +219,13 @@
         <item>Désactivées</item>
     </string-array>
     <string name="sun_shadows_hint">Les ombres projetées par le soleil coûtent un cinquième d\'image ou plus. Auto les affiche si une demi-minute de jeu a tenu la fréquence d\'images avec de la marge ; Activé les garde au prix d\'une fréquence plus basse ; Désactivé ne les affiche jamais.</string>
+    <string name="small_gpu">Mode petite puce graphique : %1$s</string>
+    <string name="small_gpu_hint">Pour les téléphones et consoles portables dotés d\'une petite puce graphique. Le jeu dessine une image plus petite, menus et HUD compris, et l\'écran l\'agrandit : plus douce et plus rapide. Auto l\'active avec une puce Mali à un ou deux cœurs. Il prend effet au prochain démarrage du jeu.</string>
+    <string name="depth_of_field">Profondeur de champ : %1$s</string>
+    <string name="depth_of_field_hint">Le flou du jeu sur ce qui n\'est pas net, par exemple ce qui est près de vous quand vous visez dans un viseur. Désactivé le retire : une à deux millisecondes de puce graphique par image là où une scène l\'utilise, et une image plus nette.</string>
+    <string name="menu_depth_of_field">Profondeur de champ</string>
+    <string name="preset_lowest">Minimum</string>
+    <string name="preset_lowest_line">Pas d\'ombres du soleil, pas de profondeur de champ et une scène 3D plus petite, à la fréquence d\'images la plus élevée que tient cet appareil : pour un appareil auquel les autres préréglages demandent trop.</string>
     <string name="sharpening">Netteté : %1$d%%</string>
     <string name="sharpening_off">Netteté : désactivée</string>
     <string name="sharpening_hint">Rend l\'image plus nette lors de son agrandissement à l\'écran, ce qui restitue une partie des détails que l\'agrandissement floute ; 80 à 100 % imite au mieux une image rendue à la taille native de l\'écran. Le jeu est alors affiché à la pleine résolution de l\'écran, quelle que soit l\'échelle de résolution. Cela coûte un tiers à une demi-milliseconde de puce graphique par image : quelques images par seconde quand la puce est déjà à sa limite.</string>
@@ -314,10 +321,7 @@
     <string name="section_bots">Bots</string>
     <string name="section_unlocks">Déblocages</string>
     <string name="section_matches">Parties</string>
-    <string name="unlock_all_items">Débloquer tous les camouflages et objets</string>
-    <string name="unlock_all_items_hint">Armes, accessoires, camouflages, réticules, compétences, atouts, équipements, séries de morts, séries de frappe, titres et emblèmes : tout est disponible quel que soit le rang, avec quinze classes personnalisées. Seul cet appareil les voit ainsi : rien n\'est écrit dans les statistiques, et en désactivant, ce qui a vraiment été gagné réapparaît. Prend effet au prochain lancement du jeu.</string>
-    <string name="unlock_all_items_aw">Débloquer tous les objets</string>
-    <string name="unlock_all_items_hint_aw">Sous Xbox LIVE, armes, accessoires, atouts, capacités Exo, lanceurs, séries de points et jokers sont tous disponibles quel que soit le rang (System Link les affiche déjà tous). Seul cet appareil les voit ainsi : rien n\'est écrit dans les statistiques, et en désactivant, ce qui a vraiment été gagné réapparaît. Prend effet au prochain lancement du jeu.</string>
+    <string name="unlock_everything_hint">Tout ce que le jeu verrouille derrière le rang ou la progression est utilisable dès le début : armes, accessoires, atouts, séries, équipements, camouflages, titres, emblèmes et classes personnalisées en multijoueur, ainsi que les missions et les modes coopératifs de la campagne. Ce que vous avez gagné vous-même est conservé (une copie est enregistrée avant que le jeu ne modifie quoi que ce soit), et en désactivant, la progression normale du jeu revient. Prend effet au prochain lancement du jeu.</string>
     <string name="camo_packs">Packs de camouflages</string>
     <string name="camo_packs_hint">Camouflages supplémentaires, listés sous Or dans Create a Class à côté de ceux du jeu. Consultez les packs et leurs auteurs, désactivez-en un, ou ajoutez un mod de camouflage PC téléchargé.</string>
     <string name="bot_count">Bots dans mes parties : %1$d</string>
@@ -765,4 +769,6 @@
     <string name="driver_rescue_broken">Il est connu pour planter avec ce jeu sur la puce de ce téléphone.</string>
     <string name="driver_rescue_use">Utiliser le recommandé</string>
     <string name="driver_rescue_keep">Garder le mien</string>
+    <string name="status_disc_not_set">%1$s se joue depuis son fichier .iso, et aucun n\'est défini : le dossier du jeu ne contient que les exécutables, et le fichier .iso n\'a été trouvé ni à son ancien emplacement ni dans Download. Choisis-le à nouveau ; tes sauvegardes sont conservées.</string>
+    <string name="choose_disc_image">Choisir le fichier .iso</string>
 </resources>

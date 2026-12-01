@@ -181,8 +181,8 @@ service (diagnostic builds).
 ### LAN and server
 
 The two are one service, `runtime/online/players.cpp`, over two transports
-(`transport.h`): a transport opens, says where this copy is reached and which
-copy on the machine it is (its slot), sends to one peer or to all, and hands
+(`transport.h`): a transport opens, says where this copy is reached, sends to
+one peer or to all, and hands
 over what arrived. The service frames the title's datagrams, keeps who is
 there, and carries the Xbox LIVE lobbies, so both have the same System Link
 list and private matches.
@@ -225,18 +225,25 @@ title and protocol, and every
 packet goes through it, so nobody needs an open port and nobody learns another
 player's address. A thread says Alive every second, so a copy stays known while
 the title is loading a map and not polling; a relay that forgot it answers
-Unknown, and the copy says Hello again with the id it had. Its slot is counted
-as lan's is, by the first free port above the shared one, which it holds and
-sends nothing from: what goes to the relay leaves from a port the system
-picks. Every first copy's slot port is the same (3075), and a second machine
-behind one router that came to the relay from it got no answer from a router
-that could not give it another ("did not answer within 5 seconds", seen from
-a PC while an AYN Thor on the same network was in a match).
+Unknown, and the copy says Hello again with the id it had. What goes to the
+relay leaves from a port the system picks: a port every copy has (the first
+free one above the shared one, 3075) is the same on a second machine behind
+one router, which got no answer from a router that could not give it another
+("did not answer within 5 seconds", seen from a PC while an AYN Thor on the
+same network was in a match).
 
 The account is the profile at the first controller
-([gameplay.md](gameplay.md#signing-in)) plus the copy's slot, so a second
-copy on one machine is a second player; `MW2_NAME` is another name for him than
-the profile's. The log says so when another machine has the same account.
+([gameplay.md](gameplay.md#signing-in)) plus which running copy of its save
+folder this is (`runtime/online/copy_lock.h`: a lock on `copy<N>.lock` in the
+folder, held for the run), so a second copy started from the same folder is a
+second player; `MW2_NAME` is another name for him than the profile's. The log
+says so when another machine has the same account. A copy alone in its folder
+is the same player in every run. The number was once counted over the machine
+(the first free port above the shared one), so a game started while any other
+copy of any title was running had XUIDs one higher than when started alone
+and found none of what it had saved: the rank, the classes, Black Ops III's
+online stats and loadouts, which is how a first online session there was lost
+(`tests/copy_lock_test.cpp`).
 
 A copy forgets a player it has not heard for ten seconds, and keeps 256 at
 most: on a public relay anyone can announce any name. The Android HUD's "LAN"
@@ -730,6 +737,50 @@ circle on the wrong floor (Terminal's bots met less often than Rust's); no
 aiming down the sight, grenades, killstreaks or objectives; the bots are not
 in the party, and are added again after a map load. Title update 6 has no
 bots: its block has none of these addresses.
+
+### How far the bots get without path data (27 November 2026)
+
+Neither game's multiplayer maps carry path data (the multiplayer's game
+world asset has none), so the bots of both games walk by the feelers above.
+Measured with `MW2_TRACE_BOTS` (each bot's position every five seconds),
+six bots, Team Deathmatch from System Link, 200 to 260 s of play a map, the
+host standing at its spawn; "moving" is the share of five-second steps in
+which a bot covered 40 units or more, the cells are the 256-unit squares the
+six visited between them:
+
+| game, map | where | moving (per bot) | cells | targets down |
+|---|---|---|---|---|
+| MW3 Seatown | PC | 86 to 100%, one bot 38% (wedged for 120 s) | 81 | 20 |
+| MW3 Dome | PC, 3 runs before the fix | 88 to 100%; one bot a run wedged for 80 and 200 s in two of them | 69 to 77 | 25 to 38 |
+| MW3 Lockdown | PC | 90 to 95% | 66 | 38 |
+| MW2 Terminal | PC | 80 to 98% | 77 | 29 |
+| MW2 Highrise, Afghan, Rust, Favela | PC | 74 to 100% | 52 to 100 | 15 to 35 |
+| MW2 Terminal | Retroid Pocket Flip 2, first form of the fix | 74 to 94%, one bot 32% (wedged twice, the second time not caught) | 61 | 20 |
+| MW2 Rust | Retroid Pocket Flip 2, first form of the fix | 85 to 98% | 53 | 39 |
+| MW3 Dome, Seatown | Retroid Pocket Flip 2 (Seatown with the fix) | 90 to 98% | 88, 92 | 34, 27 |
+
+So the bots do move between points, chase what they see and change floors
+(height changes of 60 units or more between samples on every map but Rust,
+whose ground is flat). What can look like "no pathing" is a bot that had
+jumped to get past something and stayed where the jump ended: in the air,
+40 units over the floor, no velocity, and not one unit of movement whatever
+it pressed, until something killed it. Its player state (MW3) showed it was
+not the scripts: its command time kept up with the server's, so every move
+ran, and found no way out. It happened on Dome (three times in two spots),
+Seatown and Terminal (one spot there, again and again), on the PC and the
+phone.
+
+Since then (`bots.cpp`, `Server::Unwedge`) a bot that has not moved at all
+for three seconds, one of which it pressed to move, is put back where it
+walked freely (positions sampled every second while it moves; the newest at
+least 64 units away, as one right beside the spot sent it straight back in)
+and goes another way without jumping for five seconds; the game's own freeze
+(pm_flags 0x800, the countdown before a match) does not count. The log says
+`Bot <name> was wedged at ... back to ...`. Measured with this final form:
+Dome (two runs), Terminal (two) on the PC, Seatown and Terminal on the Flip
+2: every bot moving in 84% or more of the steps, no bot standing for more
+than 15 s outside its deaths, each wedge ended after three seconds, and on
+Terminal a bot put back 168 units from that spot did not go back in.
 
 ### Call of Duty 4's bots
 

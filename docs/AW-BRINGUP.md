@@ -795,6 +795,72 @@ Start Game (the party's `go <map> <game type>` to every member).
   under Xbox LIVE lists its assault rifles without a padlock, and the
   campaign, which reads the same file, reaches its menu and New Game.
   `setup/setup.sh` builds for Android only and writes no such file.
+  **Everything, and on by default** (30 November; the file's opening
+  comment has the addresses' why). The switch is on unless it is `0`.
+  Three things are answered while the title runs and the rank and the
+  challenges are not written, so `0` shows what the player earned again:
+  the item check above (camouflages are rows of it); the
+  inventory of what a supply drop gave, which the service here keeps
+  none of and which is filled, once the title's fetch has ended, with
+  one of every weapon variant and piece of gear of `mp/statstable.csv`
+  (734 rows of the disc's 901, 1,163 of the update's 1,587; double XP and
+  the supply drop roll are left out, since owning one starts it); and
+  Exo Survival's table of the waves a tier of maps needs, which the
+  menus read as none. Seen on Windows under Xbox LIVE on the relay, from
+  profiles the run had just made (rank 1, no waves), disc executable:
+  the Armory full, Custom Outfit's Tops 51 pages long, the MK14 (level
+  42) with its eleven variants in Primary Weapons, "MK14 - Hardtip" put
+  in Custom 1 and carried in a private match on Retreat; Exo Survival's
+  Horizon to Riot "Unlocked" with Highest Wave Completed 0, and Riot
+  (tier 4) started. With `0` and the same profiles: "This item is
+  unlocked at level 42", padlocks on the perk and scorestreak slots,
+  "Complete 50 more round(s) in Tier 1 maps"; the title
+  itself had put a Combat Knife where the class held the variant, as it
+  does for any item a player may not carry.
+  **Camouflages, the update's menus, two copies, the classes when the
+  switch goes off** (30 November, later; `awmp17` unless said). Create a
+  Class has PERSONALIZE (Y) on a weapon: 32 camouflages, every row of
+  `mp/camotable.csv` that is not hidden, all "Completed" for a rank 1
+  profile; the last, a map pack's, was put on a Bal-27 and shows on the
+  class. The disc has no such screen: its Create a Class finds that the
+  weapon could be personalised and then adds no button
+  (`OnCacButtonOver`: the branch after `CanCustomizeWeapon` is empty; the
+  update's calls `AddCamoHelp`), so on the disc there is no camouflage to
+  unlock. Primary Weapons' six kinds list every weapon without a padlock,
+  the map packs' among them, and "M1 Irons - The Stranger" was chosen. The
+  Armory's All Loot is 89 pages, 1,068 items, paged to 43; the disc's is 7
+  pages, "0 free slots", by its own menu (`NumPages = 7`, twelve a page:
+  the 84 slots the Armory had before the update), not by anything here;
+  its Create a Class lists the variants all the same. Two copies through
+  the relay, both rank 1, one with the M1 Irons variant and one with "KF5
+  - Scout" and a camouflage: both chose Team Deathmatch in Find Match, one
+  found the other's lobby (`dw: the search found 1 sessions`), Terrace
+  loaded, each scoreboard lists both (Atlas and Sentinel) at the same
+  clock, each holds its weapon and fires it.
+  **Two sets of custom classes.** With `0` the title's menus go through
+  the classes when the player signs in (`ValidateEquippedLootItems`) and
+  empty each weapon slot that holds an item he has not earned, and write
+  that to his stats: seen, Custom 1's primary gone and the class at 9/13.
+  So the classes made with the switch on are kept beside the stats
+  (`saves/online/user/<xuid>/mpdata+classes`, 2,576 bytes; the twenty
+  classes are 2,560 bytes of the stats at 19,835 on the disc and 19,908
+  in the update, from the title's `mp/playerdata.def`) and put back
+  when the switch is on again, and the ones made with it off are kept
+  and put back the same way: a set for each setting. The first time the
+  switch is off the title still empties the slots of what becomes the
+  "off" set; that is its rule for a player without the items. Not kept
+  apart: the Operator's gear, which the same menu function sets back to
+  the default where a piece is not owned.
+  Seen (`awmp17`, one profile, three runs): `0`, Custom 1's primary
+  emptied; on, "M1 Irons - The Stranger" there again (`unlock: the custom
+  classes are the ones made with the switch on; the others are kept`);
+  `0`, the emptied class again. Not seen on the disc's executable, whose
+  stats differ only in where the classes are.
+  **Exo Zombies** (the update, Xbox LIVE, a profile with no rounds):
+  Private Match's Map Select lists Outbreak, Carrier and Descent, the maps
+  of the packs installed, with no padlock and nothing asked of the stats
+  but the personal bests: its maps are gated by owning a pack, not by
+  progress, so the switch has nothing to open there.
 
 ### Seen on Windows (RTX 5080, two copies on one PC, `MW2_NETWORK=lan`)
 
@@ -1188,7 +1254,7 @@ that share reads at 120 there.
 
 - `r_postfx_enable 0`: 1.7 ms of the Flip's 13.2, and another picture (no
   grading, no bloom). `r_dof_enable 0`: 1.3 ms; the title's own depth of
-  field goes. Neither is a default.
+  field goes. Neither is a default; the second is a switch, below.
 - The luminance write-back: the 16x16 resolve is 0.00 ms of GPU a frame and
   nothing waits for it; nothing to gain.
 - The title's main thread let onto the fastest core beside the ring
@@ -2101,3 +2167,43 @@ multiplier 1x, FPS limit 60.
   then, so left at the console's size. A slide with `cg_fov` at 85 was not
   got on screen in six more runs, and neither were the scope's overlay,
   the reticle, the hit markers and the threat outlines looked at at 110.
+
+## Depth of field switch (30 November 2026, C0086)
+
+A player asked for a way to turn off the blur when aiming down a sight.
+The blur is the game's own, not a drawing fault of the port: `r_dof_enable
+0` removes it, and from the hip nothing is blurred (a bots match on
+Windows, the Bal-27's hybrid sight; the Lagos campaign sight and the
+MORS thermal scope looked sharp). The runtime already had the switch
+(`MW2_DOF=0`, `live::SetDepthOfField`, `gpu/d3d_hooks.cpp`: the title's
+`r_dof_enable`, said at its first present and again when the app's value
+changes); the app now offers it in this title: `Title.hasDepthOfFieldSwitch`
+is Advanced Warfare's, so Settings → Graphics → Advanced and the game's
+Menu → Graphics have a Depth of field row, on by default (the console's
+picture; an install that had no row has it on). The presets put it back on
+(none turns it off; the Lowest preset, which does, is not in this title:
+`Title.hasLowestPreset`).
+
+**Seen on Windows (RTX 5080), a System Link match on Retreat with three
+bots, `MW2_BOTS=6`, `MW2_NET_LINK=1`, the Balanced class (Bal-27 with
+the Hybrid Sight), `!god`, a build of this branch** (`awmp`, the
+diagnostic build of `runtime/`; frames of 1280x720 in
+`D:\recomp\AwDofSwitch\shots`, the logs beside them):
+
+| Run | Picture | Log |
+|---|---|---|
+| `MW2_DOF` unset (the switch on) | aimed: the rock beside the sight is soft (edge sharpness of the left strip 8.0); `r_dof_enable 0` typed in the same spot: 12.5 (`compare-default-on.png`) | no `depth of field` line: nothing said, the title's own |
+| `MW2_DOF=0` (the switch off) | `depth of field: none (r_dof_enable 0): MW2_DOF=0` and the console line `r_dof_enable 0` at 0.6 s of the run; aimed from a railing: the bamboo and the rail beside the sight are sharp; `r_dof_enable 1` typed in the same spot: the left strip softer (edge sharpness 8.05 to 7.2, mean difference of the strip's pixels 7.3 of 255) (`compare-MW2_DOF0.png`) | the line above |
+| the hip, the same spot, `MW2_DOF=0` and then `r_dof_enable 1` | the same picture: mean difference 2.2 of 255 (the HUD's feed and a bot's move), edge sharpness 7.85 and 7.75 | |
+| a rock a metre to the side of the sight, in the `MW2_DOF=0` run after a respawn, `r_dof_enable 0` and then `1` in one spot | 6.8 against 4.8, the rock's grain gone with it on (`compare-rock-off-vs-on.png`) | |
+
+Only `r_dof_enable` is said; the title's other dvars (`r_dof_physical_*`,
+`r_dof_tweak`) are untouched. A near object a metre or so from the sight is
+where it shows: a scene whose nearest wall is a few metres off (the
+tortoise statue, a cave's rocks) looked the same with it on and off.
+The Retroid Pocket Flip 2's 1.3 ms of the graphics chip a frame
+(`r_dof_enable 0`, above) is what the switch gives back where a scene uses it.
+Not run on a phone: the Android side is the Depth of field row writing
+`Prefs.depthOfField`, which `GameActivity` gives the run as `MW2_DOF` and,
+while it runs, through `nativeApplyOption`, as every title that has the
+row does.

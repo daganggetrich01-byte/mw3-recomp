@@ -1,6 +1,9 @@
 [![Latest release](https://img.shields.io/github/v/release/yassinsolim/aw-recomp?label=release)](https://github.com/yassinsolim/aw-recomp/releases/latest) [![Downloads](https://img.shields.io/github/downloads/yassinsolim/aw-recomp/total?label=downloads)](https://github.com/yassinsolim/aw-recomp/releases) [![Join our Discord](https://img.shields.io/badge/Discord-join%20our%20server-5865F2?logo=discord&logoColor=white)](https://yassin.app/discord) **Help, news and requests: [join our Discord](https://yassin.app/discord).**
 
 # AW Recompiled: Call of Duty: Advanced Warfare on Android
+[![Advanced Warfare running natively on an AYN Thor: the Induction drop pod](docs/media/aw-cutscene.webp)](https://github.com/yassinsolim/aw-recomp/releases/latest)
+
+*Recorded on an AYN Thor, played from the author's own discs: the drop pod of the Induction mission, 117 FPS on average (the app's own counter, top left).*
 
 A native Android port of *Call of Duty: Advanced Warfare*, recompiled from
 **your own Xbox 360 discs**: the campaign, multiplayer and Exo Survival in one
@@ -15,6 +18,8 @@ the least played: **read [Known limits](#known-limits) before you start**.
 > made from them. You bring your own disc images; everything built from them
 > stays on your own devices. **Never upload or share the game code package, the
 > extracted files or the generated code**: they contain the game.
+
+**If it runs well for you, a star on GitHub helps others find it.** Questions, device reports and news: [our Discord](https://yassin.app/discord).
 
 Other games: [Modern Warfare 3](https://github.com/yassinsolim/mw3-recomp)
 (also builds for Windows) · [Modern Warfare 2](https://github.com/yassinsolim/mw2-recomp) ·
@@ -67,6 +72,8 @@ Once the game is built you can uninstall **CoD recompilation build tools**
 in Android Settings to save space. All the ports share it: uninstall it only
 when none of them is building. If a later update needs the game built again,
 the app downloads the tools again and Android asks you to install them.
+
+**If it runs well for you, a star on GitHub helps others find it.** Nothing is locked behind it. Questions, device reports and news: [our Discord](https://yassin.app/discord).
 
 ## Official downloads
 
@@ -339,15 +346,22 @@ start screen reads **ADD DLC · 2 MISSING**, and until they are all there
 
 **Advanced…** has each setting by itself, with a line under each: resolution
 scale, frame-rate limit (Auto, 30, 60, and 90 and 120 where the screen is
-that fast), sun shadows (Auto, On, Off), render multiplier, dynamic
-resolution and the graphics driver (the Turnip driver the app carries, or
-the phone's own). What you choose there is kept whatever the game measures,
-and makes the preset Custom. **Reset to automatic** puts them all back.
+that fast), sun shadows (Auto, On, Off), depth of field (On, Off), render
+multiplier, dynamic resolution and the graphics driver (the Turnip driver
+the app carries, or the phone's own). What you choose there is kept whatever
+the game measures, and makes the preset Custom. **Reset to automatic** puts
+them all back.
+
+**Depth of field** is the game's own blur of what is out of focus, on as on
+the Xbox 360. Aiming down a sight is where it shows most: what is near you
+(a wall or a plant beside the sight) goes soft while the sight and the
+distance stay sharp. Off takes it away (`r_dof_enable 0`), for a sharper
+picture when you aim, and gives the graphics chip a little time back.
 
 In a game, **Menu → Graphics** has the same. The preset, the frame-rate
-limit, sun shadows and the resolution scale change as you choose them.
-Render multiplier, dynamic resolution and graphics driver are marked `*`
-there: they take effect the next time the game starts.
+limit, sun shadows, depth of field and the resolution scale change as you
+choose them. Render multiplier, dynamic resolution and graphics driver are
+marked `*` there: they take effect the next time the game starts.
 
 **The performance counter** is the small line in the top left corner of the
 game: frames a second, the time one frame takes, and what holds the frame
@@ -360,8 +374,9 @@ off or on in Settings → Graphics, or in the game's Menu → Graphics.
   host a **System Link** game; bots only join matches your device hosts.
 - **Exo Survival** is on the game's own main menu (Campaign, Multiplayer, Exo
   Survival): the app switches over by itself.
-- **Everything is unlocked** in Create a Class (Settings → Multiplayer →
-  "Unlock all items", on by default).
+- **Everything is unlocked** from the start (Settings → Multiplayer →
+  "Unlock everything", on by default); what you earn yourself is kept
+  ([docs/unlocks.md](docs/unlocks.md)).
 - **Settings** are on the app's start screen: network, multiplayer, files,
   graphics. In a game, the pause menu has **Edit controls**.
 - **Online** play goes through the project's relay at `mw3.yassin.app:3074`,

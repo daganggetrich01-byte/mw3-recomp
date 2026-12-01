@@ -1,6 +1,9 @@
 [![Latest release](https://img.shields.io/github/v/release/yassinsolim/mw3-recomp?label=release)](https://github.com/yassinsolim/mw3-recomp/releases/latest) [![Downloads](https://img.shields.io/github/downloads/yassinsolim/mw3-recomp/total?label=downloads)](https://github.com/yassinsolim/mw3-recomp/releases) [![Join our Discord](https://img.shields.io/badge/Discord-join%20our%20server-5865F2?logo=discord&logoColor=white)](https://yassin.app/discord) **Help, news and requests: [join our Discord](https://yassin.app/discord).**
 
 # MW3 Recompiled: Modern Warfare 3 on Android and PC
+[![Modern Warfare 3 running natively on an AYN Thor: the opening of Persona Non Grata](docs/media/mw3-cutscene.webp)](https://github.com/yassinsolim/mw3-recomp/releases/latest)
+
+*Recorded on an AYN Thor, played from the author's own disc: the campaign's opening, 116 FPS on average (the app's own counter, top left).*
 
 A native Android (and Windows PC) port of *Call of Duty: Modern Warfare 3*,
 recompiled from **your own Xbox 360 disc**. It is not an emulator and nothing
@@ -14,6 +17,8 @@ audio, controllers).
 > made from them. You bring your own disc image; everything built from it stays
 > on your own devices. **Never upload or share the APKs, the extracted files or
 > the generated code**: they contain the game.
+
+**If it runs well for you, a star on GitHub helps others find it.** Questions, device reports and news: [our Discord](https://yassin.app/discord).
 
 Other games: [Modern Warfare 2](https://github.com/yassinsolim/mw2-recomp) ·
 [Call of Duty 4](https://github.com/yassinsolim/cod4-recomp) ·
@@ -61,6 +66,8 @@ Once the game is built you can uninstall **CoD recompilation build tools**
 in Android Settings to save space. All the ports share it: uninstall it only
 when none of them is building. If a later update needs the game built again,
 the app downloads the tools again and Android asks you to install them.
+
+**If it runs well for you, a star on GitHub helps others find it.** Nothing is locked behind it. Questions, device reports and news: [our Discord](https://yassin.app/discord).
 
 ## Official downloads
 
@@ -212,7 +219,7 @@ untested.
 | Multiplayer: System Link | ✅ | Thor and Flip in one match, 119 and 60 FPS |
 | Multiplayer: Find Match, through the project's server (not Xbox LIVE) | ✅ | Free-for-all, Thor and Flip, 119 and 60 FPS |
 | Bots in matches your device hosts | ✅ | 0 to 17; they join, fight and score |
-| Everything unlocked, and extra camos | ✅ | chosen camos show in matches |
+| Everything unlocked, and extra camos | ✅ | multiplayer items and classes, and every Survival map; "Unlock everything" in Settings, on by default ([docs/unlocks.md](docs/unlocks.md)); chosen camos show in matches |
 | Split screen (multiplayer and Special Ops) | ⚠️ | works on Windows with two controllers. Flip 2, the second controller simulated (none was at hand): a Team Deathmatch at 60 FPS, Survival for two at 48 |
 | Windows PC | ⚠️ | Survival, split screen, System Link and Find Match between two copies play; campaign not tested there |
 | Voice chat | ❔ | built, not tested |

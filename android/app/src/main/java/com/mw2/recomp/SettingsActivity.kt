@@ -40,9 +40,10 @@ class SettingsActivity : AppCompatActivity() {
     private val tabButtons = mutableListOf<Button>()
     private val tabPages = mutableListOf<android.view.View>()
 
-    /** The presets' buttons, in GraphicsPresets' order. */
+    /** The presets' buttons, in GraphicsPresets' order: Lowest, the last, is shown above Custom. */
     private val presetButtons = intArrayOf(
         R.id.preset_automatic, R.id.preset_battery, R.id.preset_balanced, R.id.preset_best, R.id.preset_custom,
+        R.id.preset_lowest,
     )
 
     /** The limits the frame-rate slider stops at after Auto (Prefs.fpsLimits), as last shown. */
@@ -115,7 +116,7 @@ class SettingsActivity : AppCompatActivity() {
         prefs = Prefs(this)
         colorValues(
             R.id.resolution_label, R.id.render_scale_label, R.id.detail_label, R.id.fps_limit_label,
-            R.id.sun_shadows_label, R.id.scene_label, R.id.driver_label, R.id.fov_label, R.id.texture_label,
+            R.id.sun_shadows_label, R.id.small_gpu_label, R.id.scene_label, R.id.driver_label, R.id.fov_label, R.id.texture_label,
             R.id.touch_look_label, R.id.touch_look_vertical_label, R.id.touch_look_aiming_label, R.id.gyro_label,
             R.id.gyro_sensitivity_label, R.id.bot_count_label, R.id.bot_skill_label,
             R.id.match_gravity_label, R.id.match_speed_label, R.id.match_jump_label,
@@ -131,16 +132,18 @@ class SettingsActivity : AppCompatActivity() {
         tabPages.add(findViewById(R.id.page_controls))
         tabPages.add(findViewById(R.id.page_network))
         tabPages.add(findViewById(R.id.page_files))
-        // What only a multiplayer with bots reads, in a tab of its own: the
-        // bots, and below them Modern Warfare 3's unlock switch, map vote and
-        // match options, which the other two games have not got.
+        // The last tab is every game's. A multiplayer with bots has them
+        // there (MULTIPLAYER), and below them the unlock switch and Modern
+        // Warfare 3's map vote and match options; a game without bots has
+        // the unlock switch alone, and the tab is named for it.
         val hasMultiplayerTab = Title.hasBots
-        if (hasMultiplayerTab) {
-            val tab: Button = findViewById(R.id.tab_multiplayer)
-            tab.visibility = android.view.View.VISIBLE
-            tabButtons.add(tab)
-            tabPages.add(findViewById(R.id.page_multiplayer))
+        val lastTab: Button = findViewById(R.id.tab_multiplayer)
+        if (!hasMultiplayerTab) {
+            lastTab.text = getString(R.string.section_unlocks).uppercase()
+            findViewById<android.view.View>(R.id.bots_group).visibility = android.view.View.GONE
         }
+        tabButtons.add(lastTab)
+        tabPages.add(findViewById(R.id.page_multiplayer))
         tabButtons.forEachIndexed { index, button ->
             button.setOnClickListener { selectTab(index) }
         }
@@ -210,18 +213,8 @@ class SettingsActivity : AppCompatActivity() {
             })
             switch(R.id.bots_against_players, prefs.botsAgainstPlayers) { prefs.botsAgainstPlayers = it }
         }
-        // Advanced Warfare has the unlock switch and none of the rest
-        // (runtime/aw_unlock_all.cpp): its own wording, since it has no
-        // camouflages or classes to add.
-        if (hasMultiplayerTab && (Title.isMw3 || Title.isAw)) {
-            findViewById<android.view.View>(R.id.unlocks_group).visibility = android.view.View.VISIBLE
-            // The wording first: the switch keeps the label it finds.
-            if (Title.isAw) {
-                findViewById<SwitchCompat>(R.id.unlock_all_items).setText(R.string.unlock_all_items_aw)
-                findViewById<TextView>(R.id.unlock_all_items_hint).setText(R.string.unlock_all_items_hint_aw)
-            }
-            switch(R.id.unlock_all_items, prefs.unlockAllItems) { prefs.unlockAllItems = it }
-        }
+        // Everything unlocked, every game (UnlockSwitch, docs/unlocks.md).
+        switch(R.id.unlock_everything, prefs.unlockEverything) { prefs.unlockEverything = it }
         if (hasMultiplayerTab && Title.isMw3) {
             findViewById<android.view.View>(R.id.mw3_multiplayer_group).visibility = android.view.View.VISIBLE
             findViewById<Button>(R.id.camo_packs).setOnClickListener { showCamoPacks() }
@@ -610,8 +603,8 @@ class SettingsActivity : AppCompatActivity() {
      */
     private fun bindGraphics() {
         onBackPressedDispatcher.addCallback(this, backFromAdvanced)
-        val names = resources.getStringArray(R.array.preset_names)
-        val lines = resources.getStringArray(R.array.preset_lines)
+        val names = resources.getStringArray(R.array.preset_names) + getString(R.string.preset_lowest)
+        val lines = resources.getStringArray(R.array.preset_lines) + getString(R.string.preset_lowest_line)
         presetButtons.forEachIndexed { preset, id ->
             val text = android.text.SpannableString(names[preset] + "\n" + lines[preset])
             val from = names[preset].length + 1
@@ -671,6 +664,39 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        // Auto, on, off: the sun's shadows' three words.
+        val smallGpuLabel: TextView = findViewById(R.id.small_gpu_label)
+        val smallGpu: SeekBar = findViewById(R.id.small_gpu)
+        smallGpu.max = shadowChoices.size - 1
+        smallGpu.setOnSeekBarChangeListener(object : Simple() {
+            override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                smallGpuLabel.text = getString(R.string.small_gpu, shadowChoices[value])
+                if (!fromUser) return
+                prefs.smallGpu = value
+                // A small chip is offered caps under 30 (Prefs.fpsLimits).
+                showFpsLimit()
+            }
+        })
+        val depthOfFieldLabel: TextView = findViewById(R.id.depth_of_field_label)
+        val depthOfField: SeekBar = findViewById(R.id.depth_of_field)
+        depthOfField.max = 1                      // off, on
+        depthOfField.setOnSeekBarChangeListener(object : Simple() {
+            override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                depthOfFieldLabel.text = depthOfFieldText(value == 1)
+                if (!fromUser) return
+                prefs.depthOfField = value == 1
+                showPreset()
+            }
+        })
+        // The row, where the title has the switch (Title.hasDepthOfFieldSwitch), and the preset that turns it off,
+        // where the title has that (Title.hasLowestPreset).
+        if (!Title.hasDepthOfFieldSwitch) {
+            listOf(R.id.depth_of_field_label, R.id.depth_of_field, R.id.depth_of_field_hint).forEach {
+                findViewById<android.view.View>(it).visibility = android.view.View.GONE
+            }
+        }
+        if (!Title.hasLowestPreset) findViewById<android.view.View>(R.id.preset_lowest).visibility = android.view.View.GONE
+
         val renderScaleLabel: TextView = findViewById(R.id.render_scale_label)
         val renderScale: SeekBar = findViewById(R.id.render_scale)
         renderScale.max = 2 // 0 = 1x, 1 = 2x, 2 = 3x
@@ -717,6 +743,9 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private fun depthOfFieldText(on: Boolean): String =
+        getString(R.string.depth_of_field, getString(if (on) R.string.state_on else R.string.state_off))
+
     private fun fpsText(stop: Int): String =
         if (stop == 0) getString(R.string.fps_limit_auto, prefs.fpsSteps.first())
         else getString(R.string.fps_limit, fpsStops[stop - 1])
@@ -726,6 +755,15 @@ class SettingsActivity : AppCompatActivity() {
         showing = true
         findViewById<RadioGroup>(R.id.preset).check(presetButtons[prefs.graphicsPreset])
         showing = false
+    }
+
+    /** The frame-rate slider's stops and where it is, as Prefs has them. */
+    private fun showFpsLimit() {
+        fpsStops = prefs.fpsLimits
+        val fps: SeekBar = findViewById(R.id.fps_limit)
+        fps.max = fpsStops.size
+        fps.progress = if (prefs.fpsFollowsDevice) 0 else fpsStops.indexOf(prefs.fpsLimit) + 1
+        findViewById<TextView>(R.id.fps_limit_label).text = fpsText(fps.progress)
     }
 
     /**
@@ -739,16 +777,20 @@ class SettingsActivity : AppCompatActivity() {
         resolution.progress = ((prefs.resolutionScale * 100f) - 35f).roundToInt().coerceIn(0, 65)
         findViewById<TextView>(R.id.resolution_label).text = getString(R.string.resolution, resolution.progress + 35)
 
-        fpsStops = prefs.fpsLimits
-        val fps: SeekBar = findViewById(R.id.fps_limit)
-        fps.max = fpsStops.size
-        fps.progress = if (prefs.fpsFollowsDevice) 0 else fpsStops.indexOf(prefs.fpsLimit) + 1
-        findViewById<TextView>(R.id.fps_limit_label).text = fpsText(fps.progress)
+        showFpsLimit()
 
         val shadows: SeekBar = findViewById(R.id.sun_shadows)
         shadows.progress = prefs.sunShadows
         findViewById<TextView>(R.id.sun_shadows_label).text =
             getString(R.string.sun_shadows, resources.getStringArray(R.array.sun_shadows_choices)[shadows.progress])
+
+        val smallGpu: SeekBar = findViewById(R.id.small_gpu)
+        smallGpu.progress = prefs.smallGpu
+        findViewById<TextView>(R.id.small_gpu_label).text =
+            getString(R.string.small_gpu, resources.getStringArray(R.array.sun_shadows_choices)[smallGpu.progress])
+        val depthOfField: SeekBar = findViewById(R.id.depth_of_field)
+        depthOfField.progress = if (prefs.depthOfField) 1 else 0
+        findViewById<TextView>(R.id.depth_of_field_label).text = depthOfFieldText(prefs.depthOfField)
 
         val renderScale: SeekBar = findViewById(R.id.render_scale)
         renderScale.progress = (prefs.renderScale - 1).coerceIn(0, 2)

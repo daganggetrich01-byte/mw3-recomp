@@ -219,6 +219,13 @@
         <item>Kapalı</item>
     </string-array>
     <string name="sun_shadows_hint">Güneşin oluşturduğu gölgeler bir karenin beşte birini ya da daha fazlasını harcar. Otomatik, yarım dakikalık oynanışta kare hızı rahatça korunduysa onları açık tutar; Açık, daha düşük kare hızında da tutar; Kapalı hiç çizmez.</string>
+    <string name="small_gpu">Küçük grafik yongası modu: %1$s</string>
+    <string name="small_gpu_hint">Küçük grafik yongalı telefonlar ve el konsolları için. Oyun, menüleri ve HUD\'u dahil daha küçük bir görüntü çizer ve ekran onu büyütür: daha yumuşak ve daha hızlı. Otomatik, bir veya iki çekirdekli bir Mali yongasında açar. Oyunun bir sonraki başlatılışında geçerli olur.</string>
+    <string name="depth_of_field">Alan derinliği: %1$s</string>
+    <string name="depth_of_field_hint">Oyunun odak dışında kalanları bulanıklaştırması; nişan alırken yakınınızdaki şeylerin bulanması gibi. Kapalı bunu kaldırır: bir sahne onu kullandığında kare başına grafik çipinden bir iki milisaniye kazanılır ve görüntü netleşir.</string>
+    <string name="menu_depth_of_field">Alan derinliği</string>
+    <string name="preset_lowest">En düşük</string>
+    <string name="preset_lowest_line">Güneş gölgeleri ve alan derinliği olmadan, daha küçük bir 3D sahneyle, bu cihazın koruyabildiği en yüksek kare hızında: diğer ön ayarların ağır geldiği cihazlar için.</string>
     <string name="sharpening">Keskinleştirme: %%%1$d</string>
     <string name="sharpening_off">Keskinleştirme: kapalı</string>
     <string name="sharpening_hint">Görüntü ekrana büyütülürken onu keskinleştirir ve büyütmenin bulanıklaştırdığı ayrıntıların bir kısmını geri getirir; değer 80 ile 100% iken sonuç, ekranın kendi boyutunda çizilmiş görüntüye en yakındır. Oyun bu durumda çözünürlük ölçeği ne olursa olsun ekranın tam çözünürlüğünde gösterilir. Grafik çipinden kare başına üçte bir ile yarım milisaniye arası süre alır: çip zaten sınırındaysa bu, saniyede birkaç kare demektir.</string>
@@ -314,10 +321,7 @@
     <string name="section_bots">Botlar</string>
     <string name="section_unlocks">Kilit açma</string>
     <string name="section_matches">Maçlar</string>
-    <string name="unlock_all_items">Tüm kamuflajların ve eşyaların kilidini aç</string>
-    <string name="unlock_all_items_hint">Rütbe ne olursa olsun her silah, eklenti, kamuflaj, nişangâh, uzmanlık, perk, ekipman, ölüm serisi, saldırı paketi serisi, unvan ve amblem seçilebilir ve on beş özel sınıf olur. Bunları yalnızca bu cihaz böyle okur: istatistiklere hiçbir şey yazılmaz, kapatınca gerçekten kazanılanlar yeniden görünür. Oyun bir sonraki başlatılışında etkinleşir.</string>
-    <string name="unlock_all_items_aw">Tüm eşyaların kilidini aç</string>
-    <string name="unlock_all_items_hint_aw">Xbox LIVE altında rütbe ne olursa olsun her silah, eklenti, perk, Exo yeteneği, fırlatıcı, skor serisi ve joker seçilebilir (System Link hepsini zaten listeler). Bunları yalnızca bu cihaz böyle okur: istatistiklere hiçbir şey yazılmaz, kapatınca gerçekten kazanılanlar yeniden görünür. Oyun bir sonraki başlatılışında etkinleşir.</string>
+    <string name="unlock_everything_hint">Oyunun rütbe veya ilerleme arkasına kilitlediği her şey baştan kullanılabilir: çok oyunculu modda silahlar, eklentiler, perkler, seriler, ekipman, kamuflajlar, unvanlar, amblemler ve özel sınıflar ile hikâye modunun görevleri ve eşli oyun modları. Kendi kazandıkların korunur (oyun sana ait bir şeyi değiştirmeden önce bir kopyası kaydedilir), kapatınca oyunun normal ilerleyişi geri gelir. Oyun bir sonraki başlatılışında etkinleşir.</string>
     <string name="camo_packs">Kamuflaj paketleri</string>
     <string name="camo_packs_hint">Ek kamuflajlar; Create a Class\'ta oyunun kendi kamuflajlarının yanında, Altın\'ın altında listelenir. Paketleri ve yapanlarını gör, birini kapat ya da indirdiğin bir PC kamuflaj modunu ekle.</string>
     <string name="bot_count">Maçlarımdaki botlar: %1$d</string>
@@ -715,7 +719,7 @@
     <string name="hud_close">[▲ Kapat]</string>
     <string name="hud_console">[⚡ CMD]</string>
     <string name="hud_not_known">Yok</string>
-    <string name="hud_battery_charging">"\" (şarj oluyor, %%%1$d)\""</string>
+    <string name="hud_battery_charging">" (şarj oluyor, %%%1$d)"</string>
     <string name="hud_ram_value">%1$d MB (uygulama) / %2$d MB (toplam)</string>
     <string name="hud_section_fps">FPS / KARE SÜRESİ</string>
     <string name="hud_presented">Gösterilen: %1$s kare  ·  %2$s</string>
@@ -731,7 +735,7 @@
     <string name="hud_ram">Uygulama / cihaz RAM: %1$s</string>
     <string name="hud_render">Çizim: %1$d×%2$d  •  Ekran: %3$d Hz</string>
     <string name="hud_held">Sabit: %1$d FPS</string>
-    <string name="hud_held_auto">"\" (otomatik)\""</string>
+    <string name="hud_held_auto">" (otomatik)"</string>
     <string name="hud_gpu">GPU: %1$s ms</string>
     <string name="hud_scene">Sahne: %%%1$d</string>
     <string name="hud_limit">Sınır: %1$s</string>
@@ -764,4 +768,6 @@
     <string name="driver_rescue_broken">Bu telefonun çipinde bu oyunla çöktüğü biliniyor.</string>
     <string name="driver_rescue_use">Önerileni kullan</string>
     <string name="driver_rescue_keep">Benimkini tut</string>
+    <string name="status_disc_not_set">%1$s kendi .iso dosyasından çalışır ve ayarlı bir dosya yok: oyun klasöründe yalnızca çalıştırılabilir dosyalar var ve .iso dosyası ne eski yerinde ne de Download klasöründe bulundu. Yeniden seç; kayıtların kalır.</string>
+    <string name="choose_disc_image">.iso dosyasını seç</string>
 </resources>

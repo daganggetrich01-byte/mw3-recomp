@@ -2,6 +2,8 @@ package com.mw2.recomp
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.io.File
+import java.util.Locale
 
 /**
  * Everything the player can change, in one place, with the defaults a weak
@@ -38,21 +40,34 @@ class Prefs(context: Context) {
         store.edit().commit()
     }
 
-    /**
-     * The fastest cap this screen can show: the highest of FPS_LIMITS at or
-     * under the display's fastest mode, so a 120 Hz panel (AYN Thor) starts
-     * at 120 and a 60 Hz one (Retroid Pocket Flip 2) at 60. Both games hold
-     * near those since the texel forms (docs/ANDROID-PROGRESS.md), so the
-     * old 30 for Modern Warfare 3 on an Adreno 6xx is gone: a fresh install
-     * there was left at half the rate it can now draw.
-     */
-    private val displayLimit: Int by lazy {
+    /** The refresh rates of the screen's modes. */
+    private val displayModes: List<Float> by lazy {
         val display = app.getSystemService(android.hardware.display.DisplayManager::class.java)
             ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-        val fastest = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
-        // 3% under, as the runtime's pacing matches a mode: 118.4 Hz is 120.
-        FPS_LIMITS.filter { it <= fastest * 1.03f }.maxOrNull() ?: 60
+        display?.supportedModes?.map { it.refreshRate }.orEmpty()
     }
+
+    /**
+     * The fastest cap this screen can show (FrameRates.fastest), so a 120 Hz
+     * panel (AYN Thor) starts at 120 and a 60 Hz one (Retroid Pocket Flip 2)
+     * at 60. Both games hold near those since the texel forms
+     * (docs/ANDROID-PROGRESS.md), so the old 30 for Modern Warfare 3 on an
+     * Adreno 6xx is gone: a fresh install there was left at half the rate it
+     * can now draw.
+     */
+    private val displayLimit: Int by lazy { FrameRates.fastest(displayModes) }
+
+    /**
+     * Whether the game is drawn for a small graphics chip: the Small
+     * graphics chip mode setting ([smallGpu]), or where that is Auto, the
+     * runtime's own choice (a Mali of one or two shader cores).
+     */
+    val smallChip: Boolean
+        get() = when (smallGpu) {
+            1 -> true
+            2 -> false
+            else -> FrameRates.smallChip
+        }
 
     // ---- graphics ---------------------------------------------------------
 
@@ -162,19 +177,21 @@ class Prefs(context: Context) {
     }
 
     /**
-     * The frame-rate limits this screen is offered, slowest first: those of
-     * FPS_LIMITS it has a mode for, and the one saved where that is none of
-     * them (45, which an older version offered, or a limit kept from
-     * another screen): the player's choice is shown as it is and stays.
+     * The frame-rate limits this screen is offered, slowest first
+     * (FrameRates.limits): 30 and those faster it has a mode for, 20 and 25
+     * on a small chip, and the one saved
+     * where that is none of them (45, which an older version offered, or a
+     * limit kept from another screen): the player's choice is shown as it
+     * is and stays.
      */
     val fpsLimits: List<Int>
-        get() = (FPS_LIMITS.filter { it <= displayLimit } + listOf(savedLimit).filter { it > 0 }).distinct().sorted()
+        get() = FrameRates.limits(displayModes, smallChip, savedLimit)
 
     /** The limit the player chose, or 0 for none. */
     private val savedLimit: Int
         get() {
             forgetOldDefault()
-            return store.getInt(KEY_FPS_LIMIT, 0).let { if (it >= FPS_LIMITS.first()) it else 0 }
+            return store.getInt(KEY_FPS_LIMIT, 0).let { if (it >= FrameRates.LEAST) it else 0 }
         }
 
     /**
@@ -185,7 +202,7 @@ class Prefs(context: Context) {
     var fpsLimit: Int
         get() = savedLimit.let { if (it > 0) it else displayLimit }
         set(value) {
-            custom().putInt(KEY_FPS_LIMIT, value.coerceAtLeast(FPS_LIMITS.first()))
+            custom().putInt(KEY_FPS_LIMIT, value.coerceAtLeast(FrameRates.LEAST))
                 .putBoolean(KEY_CAP_FOLLOWS_SCREEN, true).apply()
         }
 
@@ -206,17 +223,13 @@ class Prefs(context: Context) {
 
     /**
      * The rates a run that follows the device may be held to, fastest first
-     * (MW2_FPS_STEPS): the cap it starts at, and under it every rate the
-     * screen has a mode for and the half of each, down to 30. Each is one
-     * the screen shows evenly, a frame for one of its blanks or for two.
+     * (MW2_FPS_STEPS, FrameRates.steps): the cap it starts at, and under it
+     * every rate the screen has a mode for and the half of each, down to 30.
+     * Each is one the screen shows evenly, a frame for one of its blanks or
+     * for two.
      */
-    val fpsSteps: List<Int> by lazy {
-        val display = app.getSystemService(android.hardware.display.DisplayManager::class.java)
-            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-        val modes = display?.supportedModes?.map { Math.round(it.refreshRate) }.orEmpty()
-        (modes + modes.map { it / 2 } + displayLimit)
-            .filter { it in 30..displayLimit }.distinct().sortedDescending()
-    }
+    val fpsSteps: List<Int>
+        get() = FrameRates.steps(displayModes)
 
     /**
      * The sun's shadows (MW2_SHADOWS): 0 leaves the choice to the runtime,
@@ -229,6 +242,27 @@ class Prefs(context: Context) {
         get() = store.getInt(KEY_SUN_SHADOWS, 0).coerceIn(0, 2)
         set(value) = custom().putInt(KEY_SUN_SHADOWS, value.coerceIn(0, 2)).apply()
 
+    /**
+     * The settings a small graphics chip is given (MW2_SMALL_GPU): a smaller
+     * frame for the game, its menus and HUD included, and what goes with it
+     * (runtime/render_size.h). 0 leaves it to the runtime, which takes a
+     * Mali of one or two shader cores for one, 1 is on and 2 off. No preset
+     * sets it: it is the chip's, not the picture's.
+     */
+    var smallGpu: Int
+        get() = store.getInt(KEY_SMALL_GPU, 0).coerceIn(0, 2)
+        set(value) = store.edit().putInt(KEY_SMALL_GPU, value.coerceIn(0, 2)).apply()
+
+    /**
+     * Whether the title blurs what is out of focus (MW2_DOF, the title's
+     * r_dof_enable): on, the console's picture, unless the player or the
+     * Lowest preset turned it off. Always on where the title has no switch
+     * for it (Title.hasDepthOfFieldSwitch).
+     */
+    var depthOfField: Boolean
+        get() = !Title.hasDepthOfFieldSwitch || store.getBoolean(KEY_DEPTH_OF_FIELD, true)
+        set(value) = custom().putBoolean(KEY_DEPTH_OF_FIELD, value).apply()
+
     // ---- the presets --------------------------------------------------------
 
     /**
@@ -240,7 +274,8 @@ class Prefs(context: Context) {
     val graphicsPreset: Int
         get() {
             val saved = store.getInt(KEY_PRESET, -1)
-            if (saved in GraphicsPresets.AUTOMATIC..GraphicsPresets.CUSTOM) return saved
+            val last = if (Title.hasLowestPreset) GraphicsPresets.LOWEST else GraphicsPresets.CUSTOM
+            if (saved in GraphicsPresets.AUTOMATIC..last) return saved
             return GraphicsPresets.matching(advancedValues())
         }
 
@@ -263,7 +298,10 @@ class Prefs(context: Context) {
             val own = advancedValues()
             edit.putString(
                 KEY_CUSTOM,
-                listOf(own.resolution, own.fpsLimit, own.sunShadows, own.renderScale, own.scene).joinToString(","),
+                listOf(
+                    own.resolution, own.fpsLimit, own.sunShadows, own.renderScale, own.scene,
+                    if (own.depthOfField) 1 else 0,
+                ).joinToString(","),
             )
         }
         (if (preset == GraphicsPresets.CUSTOM) keptCustom() else GraphicsPresets.values(preset))?.let { put(edit, it) }
@@ -273,12 +311,18 @@ class Prefs(context: Context) {
     /** The Advanced page's settings as they are now. */
     private fun advancedValues() = GraphicsPresets.Values(
         Math.round(resolutionScale * 100f), if (fpsFollowsDevice) 0 else fpsLimit, sunShadows, renderScale, scene,
+        depthOfField,
     )
 
-    /** What the player had set by hand when Custom was last left; null when it never was. */
+    /**
+     * What the player had set by hand when Custom was last left; null when
+     * it never was. Five numbers from a version older than the depth of
+     * field's switch, which had it on.
+     */
     private fun keptCustom(): GraphicsPresets.Values? {
         val kept = store.getString(KEY_CUSTOM, "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }
-        return if (kept.size == 5) GraphicsPresets.Values(kept[0], kept[1], kept[2], kept[3], kept[4]) else null
+        if (kept.size != 5 && kept.size != 6) return null
+        return GraphicsPresets.Values(kept[0], kept[1], kept[2], kept[3], kept[4], kept.getOrElse(5) { 1 } != 0)
     }
 
     private fun put(edit: SharedPreferences.Editor, values: GraphicsPresets.Values) {
@@ -286,6 +330,7 @@ class Prefs(context: Context) {
             .putInt(KEY_SUN_SHADOWS, values.sunShadows)
             .putInt(KEY_RENDER_SCALE, values.renderScale)
             .putInt(KEY_SCENE, values.scene)
+            .putBoolean(KEY_DEPTH_OF_FIELD, values.depthOfField)
             .putBoolean(KEY_CAP_FOLLOWS_SCREEN, true)
         if (values.fpsLimit == 0) edit.remove(KEY_FPS_LIMIT) else edit.putInt(KEY_FPS_LIMIT, values.fpsLimit)
     }
@@ -359,6 +404,7 @@ class Prefs(context: Context) {
         "FPS limit " + (if (fpsFollowsDevice) "auto (starts at $fpsLimit, may go to one of ${fpsSteps.joinToString("/")})"
         else "$fpsLimit (chosen)") +
             ", sun shadows " + arrayOf("auto (measured)", "on (chosen)", "off (chosen)")[sunShadows] +
+            (if (Title.hasDepthOfFieldSwitch) ", depth of field ${if (depthOfField) "on" else "off (chosen)"}" else "") +
             ", field of view $fov",
         "texture memory " + (if (textureBudgetMB > 0) "$textureBudgetMB MB (chosen)" else "auto") +
             ", shaders " + (if (prewarmAllShaders) "all compiled at the start" else "compiled as play goes") +
@@ -649,6 +695,27 @@ class Prefs(context: Context) {
     // ---- where the game lives ------------------------------------------------
 
     /**
+     * The game folder and the disc images, in a file of their own that is
+     * written whole and under a lock (InstallPlace): not in [store], whose
+     * copy in the other process can put back an older value of every key.
+     * Moved out of [store] the first time it is asked for, and from then on
+     * read from the file at every use, so a value written in one process is
+     * what the other reads next.
+     */
+    private val place: InstallPlace
+        get() {
+            val place = InstallPlace(File(app.filesDir, PLACE_FILE))
+            if (!place.exists()) {
+                val legacy = store
+                val moved = InstallPlace.KEYS.associateWith { legacy.getString(it, "").orEmpty() }
+                if (place.createWith(moved + (InstallPlace.LAST_DISC_IMAGE to moved.getValue(InstallPlace.DISC_IMAGE)))) {
+                    legacy.edit().apply { InstallPlace.KEYS.forEach { remove(it) } }.commit()
+                }
+            }
+            return place
+        }
+
+    /**
      * Set once the files are in place; empty means "not installed yet".
      * Written before the setter returns: the installer starts the game right
      * after, in a process of its own that reads the file, and one written
@@ -656,9 +723,9 @@ class Prefs(context: Context) {
      * seen on the Retroid Pocket Flip 2 after Install & Play).
      */
     var gameDirectory: String
-        get() = store.getString(KEY_GAME_DIR, "") ?: ""
+        get() = place[InstallPlace.GAME_DIRECTORY]
         set(value) {
-            store.edit().putString(KEY_GAME_DIR, value).commit()
+            place[InstallPlace.GAME_DIRECTORY] = value
         }
 
     /**
@@ -668,10 +735,16 @@ class Prefs(context: Context) {
      * setter returns, as the game folder is, and before it.
      */
     var discImage: String
-        get() = store.getString(KEY_DISC_IMAGE, "") ?: ""
+        get() = place[InstallPlace.DISC_IMAGE]
         set(value) {
-            store.edit().putString(KEY_DISC_IMAGE, value).commit()
+            // The last one is kept when it is emptied: where DiscRecovery looks first.
+            val entries = mapOf(InstallPlace.DISC_IMAGE to value)
+            place.put(if (value.isEmpty()) entries else entries + (InstallPlace.LAST_DISC_IMAGE to value))
         }
+
+    /** The last disc image the game was played from, kept when [discImage] is emptied (InstallPlace.LAST_DISC_IMAGE). */
+    val lastDiscImage: String
+        get() = place[InstallPlace.LAST_DISC_IMAGE]
 
     /**
      * Advanced Warfare's second disc, the install disc, when its two content
@@ -680,9 +753,9 @@ class Prefs(context: Context) {
      * game folder, and in every other game.
      */
     var installDiscImage: String
-        get() = store.getString(KEY_INSTALL_DISC_IMAGE, "") ?: ""
+        get() = place[InstallPlace.INSTALL_DISC_IMAGE]
         set(value) {
-            store.edit().putString(KEY_INSTALL_DISC_IMAGE, value).commit()
+            place[InstallPlace.INSTALL_DISC_IMAGE] = value
         }
 
     /**
@@ -700,8 +773,10 @@ class Prefs(context: Context) {
      * names one: Install & Play offers it, so an image is chosen once.
      */
     var chosenImage: String
-        get() = store.getString(KEY_CHOSEN_IMAGE, "") ?: ""
-        set(value) = store.edit().putString(KEY_CHOSEN_IMAGE, value).apply()
+        get() = place[InstallPlace.CHOSEN_IMAGE]
+        set(value) {
+            place[InstallPlace.CHOSEN_IMAGE] = value
+        }
 
     /**
      * How far the app may use the battery to bring the game code up to date
@@ -783,11 +858,13 @@ class Prefs(context: Context) {
         set(value) = store.edit().putBoolean(KEY_ASYNC_PIPELINES, value).apply()
 
     /**
-     * Modern Warfare 3's and Advanced Warfare's multiplayer: every item reads
-     * as unlocked (MW2_UNLOCK_ALL, runtime/mw3_unlock_all.cpp and
-     * aw_unlock_all.cpp). The stats are not changed.
+     * Everything the game locks behind rank or progress is unlocked
+     * (MW2_UNLOCK_ALL, UnlockSwitch; docs/unlocks.md has what that is in each
+     * game). On by default. The key is the one Modern Warfare 3's and
+     * Advanced Warfare's "Unlock all items" had, so a player who turned
+     * that off keeps it off.
      */
-    var unlockAllItems: Boolean
+    var unlockEverything: Boolean
         get() = store.getBoolean(KEY_UNLOCK_ALL_ITEMS, true)
         set(value) = store.edit().putBoolean(KEY_UNLOCK_ALL_ITEMS, value).apply()
 
@@ -876,7 +953,7 @@ class Prefs(context: Context) {
         val number = android.provider.Settings.Secure.getString(
             app.contentResolver, android.provider.Settings.Secure.ANDROID_ID,
         ).orEmpty()
-        val tail = "%04X".format("$number/${BuildConfig.MP_INSTANCE}".hashCode() and 0xFFFF)
+        val tail = "%04X".format(Locale.US, "$number/${BuildConfig.MP_INSTANCE}".hashCode() and 0xFFFF)
         val room = MAX_PLAYER_NAME - tail.length - 1
         var model = android.os.Build.MODEL.orEmpty().trim()
         while (model.length > room && ' ' in model) model = model.substringAfter(' ').trim()
@@ -970,11 +1047,11 @@ class Prefs(context: Context) {
         private const val KEY_LIVE_SIGN_IN = "liveSignIn"
         private const val KEY_FPS_LIMIT = "fpsLimit"
         private const val KEY_SUN_SHADOWS = "sunShadows"
-        /** The frame-rate limits a player is offered, where the screen has a mode that fast (fpsLimits). */
-        val FPS_LIMITS = listOf(30, 60, 90, 120)
+        private const val KEY_SMALL_GPU = "smallGpu"
         private const val KEY_RESOLUTION = "resolutionScale"
         private const val KEY_RENDER_SCALE = "renderScale"
         private const val KEY_SCENE = "scene"
+        private const val KEY_DEPTH_OF_FIELD = "depthOfField"
         private const val KEY_PRESET = "graphicsPreset"
         /** The Advanced page's five settings as the player last set them by hand (choosePreset). */
         private const val KEY_CUSTOM = "graphicsCustom"
@@ -1029,11 +1106,9 @@ class Prefs(context: Context) {
         private const val KEY_DIRTY_DISC_SEEN = "dirtyDiscSeen"
         private const val KEY_DRIVER_CATALOG_AT = "driverCatalogAt"
         private const val KEY_DRIVER_CHECKS = "driverChecks"
-        private const val KEY_GAME_DIR = "gameDirectory"
-        private const val KEY_DISC_IMAGE = "discImage"
-        private const val KEY_INSTALL_DISC_IMAGE = "installDiscImage"
+        /** The file of [place], in the app's private folder. */
+        private const val PLACE_FILE = "install-place.properties"
         private const val KEY_INSTALL_BY_COPY = "installByCopy"
-        private const val KEY_CHOSEN_IMAGE = "chosenImage"
         private const val KEY_UPDATE_CODE_BATTERY = "updateCodeBattery"
 
         /** [updateCodeBattery]: above any charge a battery has, so only the charger allows it. */

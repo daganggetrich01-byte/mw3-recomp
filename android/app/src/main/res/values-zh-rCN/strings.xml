@@ -219,6 +219,13 @@
         <item>关</item>
     </string-array>
     <string name="sun_shadows_hint">太阳投射的阴影会占用一帧五分之一或更多的时间。“自动”会在半分钟游戏中帧率仍有余量时开启阴影；“开”会以较低帧率保留阴影；“关”则从不绘制。</string>
+    <string name="small_gpu">小型图形芯片模式：%1$s</string>
+    <string name="small_gpu_hint">适用于图形芯片较小的手机和掌机。游戏以较小的画面绘制（包括菜单和 HUD），再由屏幕放大：画面更柔和，速度更快。自动会在单核或双核的 Mali 芯片上开启。下次启动游戏时生效。</string>
+    <string name="depth_of_field">景深：%1$s</string>
+    <string name="depth_of_field_hint">游戏对焦外画面的模糊效果，比如用瞄具瞄准时近处物体变模糊。“关”会去掉它：在用到景深的场景中，每帧可省下一到两毫秒的图形芯片时间，画面也更清晰。</string>
+    <string name="menu_depth_of_field">景深</string>
+    <string name="preset_lowest">最低</string>
+    <string name="preset_lowest_line">不绘制太阳阴影和景深，并使用更小的 3D 场景，以本设备能保持的最高帧率运行：适合其他预设都吃力的设备。</string>
     <string name="sharpening">锐化：%1$d%%</string>
     <string name="sharpening_off">锐化：关</string>
     <string name="sharpening_hint">在画面放大到屏幕尺寸时进行锐化，找回部分因放大而模糊的细节；设为 80 到 100% i.e. 最接近按屏幕原生尺寸绘制的画面。开启后，无论分辨率缩放设为多少，游戏都会以屏幕全分辨率显示。每帧会占用图形芯片约三分之一到半毫秒：芯片已满负荷时，每秒会少几帧。</string>
@@ -314,10 +321,7 @@
     <string name="section_bots">机器人</string>
     <string name="section_unlocks">解锁</string>
     <string name="section_matches">对局</string>
-    <string name="unlock_all_items">解锁所有迷彩和物品</string>
-    <string name="unlock_all_items_hint">无论等级如何，所有武器、配件、迷彩、准星、专长、技能、装备、死亡连杀、连杀奖励包、称号和徽章都可选择，并提供十五个自定义兵种。仅此设备如此读取：不会写入统计数据，关闭后会重新显示实际获得的内容。下次启动游戏时生效。</string>
-    <string name="unlock_all_items_aw">解锁所有物品</string>
-    <string name="unlock_all_items_hint_aw">在 Xbox LIVE 下，无论等级如何，所有武器、配件、技能、Exo 能力、发射器、连杀奖励和百搭卡都可选择（System Link 本身就会全部列出）。仅此设备如此读取：不会写入统计数据，关闭后会重新显示实际获得的内容。下次启动游戏时生效。</string>
+    <string name="unlock_everything_hint">游戏按等级或进度锁定的内容从一开始就全部可用：多人游戏中的武器、配件、技能、连杀奖励、装备、迷彩、称号、徽章和自定义兵种，以及战役的任务和合作模式。你自己获得的内容会保留（在游戏更改你的任何数据之前会先保存一份副本），关闭后恢复游戏原本的进度。下次启动游戏时生效。</string>
     <string name="camo_packs">迷彩包</string>
     <string name="camo_packs_hint">额外迷彩，在 Create a Class 中列于黄金迷彩下方，与游戏自带迷彩并列。查看迷彩包及其作者、关闭某个包，或添加你下载的 PC 迷彩模组。</string>
     <string name="bot_count">我的对局中的机器人：%1$d</string>
@@ -714,7 +718,7 @@
     <string name="hud_close">[▲ 关闭]</string>
     <string name="hud_console">[⚡ 命令]</string>
     <string name="hud_not_known">不可用</string>
-    <string name="hud_battery_charging">"\"（充电中，%1$d%%）\""</string>
+    <string name="hud_battery_charging">"（充电中，%1$d%%）"</string>
     <string name="hud_ram_value">%1$d MB（应用）/ %2$d MB（总计）</string>
     <string name="hud_section_fps">FPS / 帧时间</string>
     <string name="hud_presented">已呈现：%1$s 帧  ·  %2$s</string>
@@ -730,7 +734,7 @@
     <string name="hud_ram">应用 / 设备内存：%1$s</string>
     <string name="hud_render">渲染分辨率：%1$d×%2$d  •  屏幕：%3$d Hz</string>
     <string name="hud_held">锁定为：%1$d FPS</string>
-    <string name="hud_held_auto">"\"（自动）\""</string>
+    <string name="hud_held_auto">"（自动）"</string>
     <string name="hud_gpu">GPU：%1$s ms</string>
     <string name="hud_scene">场景：%1$d%%</string>
     <string name="hud_limit">限制：%1$s</string>
@@ -763,4 +767,6 @@
     <string name="driver_rescue_broken">已知它在这部手机的芯片上运行此游戏会崩溃。</string>
     <string name="driver_rescue_use">使用推荐驱动</string>
     <string name="driver_rescue_keep">保留我的</string>
+    <string name="status_disc_not_set">%1$s 从它的 .iso 文件运行，但尚未设置：游戏文件夹里只有可执行文件，在原来的位置和 Download 中都没有找到 .iso 文件。请重新选择；你的存档会保留。</string>
+    <string name="choose_disc_image">选择 .iso 文件</string>
 </resources>

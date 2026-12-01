@@ -60,6 +60,8 @@
     <string name="share">Share</string>
 
     <string name="status_disc_missing">The .iso file the game plays from is not where it was:\n%1$s\nPut it back (an SD card, a moved or deleted file), or pick it again from the main screen.</string>
+    <string name="status_disc_not_set">%1$s plays from its .iso file, and none is set: the game folder holds only the executables, and the .iso file was not found where it was or in Download. Choose it again; your saves stay.</string>
+    <string name="choose_disc_image">Choose the .iso file</string>
     <string name="status_library_missing">The runtime could not be loaded:\n%1$s</string>
     <string name="footer">%1$s\nDriver: %2$s\nBuild %3$s, %4$s</string>
 
@@ -246,6 +248,13 @@
         <item>Off</item>
     </string-array>
     <string name="sun_shadows_hint">The shadows the sun casts cost a fifth or more of a frame. Auto has them where half a minute of play held its frame rate with room to spare; On keeps them at a lower frame rate; Off never draws them.</string>
+    <string name="small_gpu">Small graphics chip mode: %1$s</string>
+    <string name="small_gpu_hint">For phones and handhelds with a small graphics chip. The game draws a smaller picture, its menus and HUD included, and the screen enlarges it: softer, and faster. Auto turns it on for a Mali chip with one or two cores. It takes effect the next time the game starts.</string>
+    <string name="depth_of_field">Depth of field: %1$s</string>
+    <string name="depth_of_field_hint">The game\'s blur of what is out of focus, such as what is near you when you aim down a sight. Off takes it away: a millisecond or two of the graphics chip\'s time a frame where a scene uses it, and a sharper picture.</string>
+    <string name="menu_depth_of_field">Depth of field</string>
+    <string name="preset_lowest">Lowest</string>
+    <string name="preset_lowest_line">No sun shadows, no depth of field and a smaller 3D scene, at the fastest frame rate this device keeps: for a device the other presets are too much for.</string>
     <string name="sharpening">Sharpening: %1$d%%</string>
     <string name="sharpening_off">Sharpening: off</string>
     <string name="sharpening_hint">Sharpens the picture as it is enlarged to the screen, which gives back some of the detail the enlarging blurs; 80 to 100% is nearest a picture drawn at the screen\'s own size. The game is then shown at the screen\'s full resolution whatever the resolution scale says. It costs a third to half a millisecond of the graphics chip\'s time a frame: a few frames a second where the chip is already at its limit.</string>
@@ -346,10 +355,7 @@
     <string name="section_bots">Bots</string>
     <string name="section_unlocks">Unlocks</string>
     <string name="section_matches">Matches</string>
-    <string name="unlock_all_items">Unlock all camos and items</string>
-    <string name="unlock_all_items_hint">Every weapon, attachment, camouflage, reticle, proficiency, perk, piece of equipment, death streak, strike package streak, title and emblem can be chosen whatever the rank, and there are fifteen custom classes. Only this device reads them so: nothing is written to the stats, and off shows what was really earned again. Takes effect the next time the game starts.</string>
-    <string name="unlock_all_items_aw">Unlock all items</string>
-    <string name="unlock_all_items_hint_aw">Under Xbox LIVE every weapon, attachment, perk, Exo ability, launcher, scorestreak and wildcard can be chosen whatever the rank (System Link lists them all by itself). Only this device reads them so: nothing is written to the stats, and off shows what was really earned again. Takes effect the next time the game starts.</string>
+    <string name="unlock_everything_hint">Everything the game locks behind rank or progress can be used from the start: weapons, attachments, perks, streaks, equipment, camouflages, titles, emblems and custom classes in multiplayer, and the missions and co-op modes of the campaign. What you earned yourself is kept (a copy is saved before the game changes anything of yours), and off brings the game\'s own progression back. Takes effect the next time the game starts.</string>
     <string name="camo_packs">Camo packs</string>
     <string name="camo_packs_hint">Extra camouflages, listed below Gold in Create a Class beside the game\'s own. See the packs and who made them, switch one off, or add a PC camouflage mod you downloaded.</string>
     <string name="bot_count">Bots in my matches: %1$d</string>
@@ -618,7 +624,7 @@
     <string name="build_jobs_memory">Compilers at once: %1$d (fewer: memory is short); battery %2$.0f °C</string>
     <string name="build_jobs_heat">Compilers at once: %1$d (fewer: the device is hot); battery %2$.0f °C</string>
     <string name="build_done">The game code is built.</string>
-    <string name="build_done_explained">The game code is built and ready: the game starts from the launcher.\n\nYou can now uninstall "CoD recompilation build tools" in Android Settings to save space. The tools are shared by all the ports: wait until none is building. Keep the game app, game code and disc images. If a later update needs a rebuild, the app downloads the tools again and Android asks you to install them.</string>
+    <string name="build_done_explained">The game code is built and ready: the game starts from the launcher.\n\nYou can now uninstall \"CoD recompilation build tools\" in Android Settings to save space. The tools are shared by all the ports: wait until none is building. Keep the game app, game code and disc images. If a later update needs a rebuild, the app downloads the tools again and Android asks you to install them.</string>
     <string name="build_failed">The build of the game code stopped</string>
     <string name="build_failed_where">What was done is kept, and Build carries on from it. A report is in %1$s.</string>
     <string name="build_toolchain_missing">The toolchain package is not installed.</string>
@@ -768,8 +774,8 @@
     <string name="setup_dlc_skip">CONTINUE WITHOUT DLC</string>
     <string name="setup_dlc_add">Add my DLC</string>
     <string name="setup_done_heading">Ready to play</string>
-    <string name="setup_done_sentence">The game is installed. Keep your .iso file where it is: the game plays from it.\n\nYou can now uninstall "CoD recompilation build tools" in Android Settings to save space. They are shared by all the ports: wait until none is building. If an update needs a rebuild, the app downloads the tools again and Android asks you to install them. Keep the game app and game code.</string>
-    <string name="setup_done_sentence_two">The game is installed. Keep your two .iso files where they are: the game plays from them.\n\nYou can now uninstall "CoD recompilation build tools" in Android Settings to save space. They are shared by all the ports: wait until none is building. If an update needs a rebuild, the app downloads the tools again and Android asks you to install them. Keep the game app and game code.</string>
+    <string name="setup_done_sentence">The game is installed. Keep your .iso file where it is: the game plays from it.\n\nYou can now uninstall \"CoD recompilation build tools\" in Android Settings to save space. They are shared by all the ports: wait until none is building. If an update needs a rebuild, the app downloads the tools again and Android asks you to install them. Keep the game app and game code.</string>
+    <string name="setup_done_sentence_two">The game is installed. Keep your two .iso files where they are: the game plays from them.\n\nYou can now uninstall \"CoD recompilation build tools\" in Android Settings to save space. They are shared by all the ports: wait until none is building. If an update needs a rebuild, the app downloads the tools again and Android asks you to install them. Keep the game app and game code.</string>
     <string name="setup_play">PLAY</string>
     <string name="setup_to_main">Back to the main screen</string>
 

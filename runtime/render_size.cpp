@@ -195,10 +195,50 @@ namespace
 #endif
 }
 
+// The titles whose frame may be another size of the console's shape, their
+// sizes being theirs to be given (R_VideoSizes, or what Advanced Warfare
+// hands R_SetVidConfig) and the picture's shape not: the three seen to lay
+// their menus and HUD out in a 960x540 frame (a K56).
+#if (defined(T_R_VideoSizes) && !defined(T_R_SetVidConfig) && (defined(COD4_TITLE) || defined(MW3_TITLE))) || \
+    defined(T_R_SetVidConfigOfSizes)
+#define SIZES_OF_THE_CONSOLES_SHAPE
+#endif
+
+bool render::SmallGpu()
+{
+    static const bool small = [] {
+        if (env::Text("MW2_SMALL_GPU"))
+        {
+            const bool on = env::Flag("MW2_SMALL_GPU");
+            LOGI("render: the graphics chip is %s as a small one (MW2_SMALL_GPU)", on ? "drawn for" : "not drawn for");
+            return on;
+        }
+#ifdef MW2_ANDROID
+        const uint32_t cores = android::perf::MaliCores();
+        if (cores && cores <= 2)
+        {
+            LOGI("render: a Mali of %u shader core%s is drawn for as a small graphics chip; MW2_SMALL_GPU=0 for not",
+                 cores, cores == 1 ? "" : "s");
+            return true;
+        }
+#endif
+        return false;
+    }();
+    return small;
+}
+
 render::Size render::Frame()
 {
     static const Size frame = [] {
         const char* asked = env::Text("MW2_RENDER");
+#if defined(T_R_SetVidConfig) || defined(SIZES_OF_THE_CONSOLES_SHAPE)
+        if (!asked && SmallGpu())
+        {
+            LOGI("render: a small graphics chip draws a %ux%u frame; MW2_RENDER=%ux%u keeps the console's",
+                 kSmallFrame.width, kSmallFrame.height, kConsoleFrame.width, kConsoleFrame.height);
+            return kSmallFrame;
+        }
+#endif
         if (!asked) return kConsoleFrame;
         const std::optional<Size> size = Parse(asked);
         if (!size || !FrameValid(*size))
@@ -208,6 +248,21 @@ render::Size render::Frame()
             return kConsoleFrame;
         }
 #ifndef T_R_SetVidConfig
+#ifdef SIZES_OF_THE_CONSOLES_SHAPE
+        // The sizes are this title's to be given (R_VideoSizes) and the
+        // picture's shape is not: a frame of the console's shape, then,
+        // which the title lays out as it does the console's.
+        if (size->width * kConsoleFrame.height == size->height * kConsoleFrame.width)
+        {
+            if (*size != kConsoleFrame)
+            {
+                const Size scene = Scene(*size);
+                LOGI("render: the title draws a %ux%u frame and a %ux%u scene (MW2_RENDER)",
+                     size->width, size->height, scene.width, scene.height);
+            }
+            return *size;
+        }
+#endif
         LOGW("render: the " MW2_TITLE_NAME " cannot be given another size than the console's; "
              "MW2_RENDER=%s is left out", asked);
         return kConsoleFrame;
@@ -248,6 +303,12 @@ render::Size render::SceneAsked()
             return kAdreno6Scene;
         }
 #endif
+        if (!asked && frame == kSmallFrame && !env::Text("MW2_RENDER"))
+        {
+            LOGI("render: a small graphics chip draws a %ux%u scene under its %ux%u frame; MW2_SCENE=%ux%u for the"
+                 " frame's own", kSmallScene.width, kSmallScene.height, frame.width, frame.height, own.width, own.height);
+            return kSmallScene;
+        }
         if (!asked) return own;
 #if !defined(T_R_VideoSizes) && !defined(T_R_SetVidConfigOfSizes)
         LOGW("render: the " MW2_TITLE_NAME " cannot be given another scene than the console's; "
@@ -290,19 +351,28 @@ GUEST_HOOK(T_R_VideoSizes)
 
 // Advanced Warfare writes the console's sizes where it starts its renderer,
 // with no call to R_VideoSizes, and hands them to the function that makes
-// the vidConfig of them (title.h): the scene is put into what that is handed,
-// and the function and what the start-up does with the same sizes after it
-// then see it. The frame keeps the console's size.
+// the vidConfig of them (title.h): the scene and the frame are put into what
+// that is handed, and the function and what the start-up does with the same
+// sizes after it then see them.
 #ifdef T_R_SetVidConfigOfSizes
 
 GUEST_HOOK(T_R_SetVidConfigOfSizes)
 {
     const uint32_t sizes = ctx.r3.u32;
     const render::Size scene = render::SceneAsked();
-    if (scene != render::kConsoleScene && PPC_LOAD_U8(sizes + kHiDef))
+    const render::Size frame = render::Frame();
+    if (PPC_LOAD_U8(sizes + kHiDef))
     {
-        PPC_STORE_U32(sizes + kScene, scene.width);
-        PPC_STORE_U32(sizes + kScene + 4, scene.height);
+        if (scene != render::kConsoleScene)
+        {
+            PPC_STORE_U32(sizes + kScene, scene.width);
+            PPC_STORE_U32(sizes + kScene + 4, scene.height);
+        }
+        if (frame != render::kConsoleFrame)
+        {
+            PPC_STORE_U32(sizes + kFrame, frame.width);
+            PPC_STORE_U32(sizes + kFrame + 4, frame.height);
+        }
     }
     GUEST_ORIG(T_R_SetVidConfigOfSizes)(ctx, base);
 }

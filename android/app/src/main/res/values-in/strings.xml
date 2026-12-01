@@ -219,6 +219,13 @@
         <item>Nonaktif</item>
     </string-array>
     <string name="sun_shadows_hint">Bayangan dari matahari memakan seperlima frame atau lebih. Otomatis menampilkannya jika setengah menit bermain mempertahankan frame rate dengan ruang lebih; Aktif mempertahankannya dengan frame rate lebih rendah; Nonaktif tidak pernah menggambarnya.</string>
+    <string name="small_gpu">Mode chip grafis kecil: %1$s</string>
+    <string name="small_gpu_hint">Untuk ponsel dan perangkat genggam dengan chip grafis kecil. Game menggambar gambar yang lebih kecil, termasuk menu dan HUD-nya, lalu layar memperbesarnya: lebih lembut dan lebih cepat. Auto menyalakannya pada chip Mali dengan satu atau dua inti. Berlaku saat game dimulai berikutnya.</string>
+    <string name="depth_of_field">Kedalaman bidang: %1$s</string>
+    <string name="depth_of_field_hint">Efek buram game untuk apa yang di luar fokus, misalnya yang dekat denganmu saat membidik lewat teropong. Nonaktif menghilangkannya: satu sampai dua milidetik waktu chip grafis per frame saat adegan memakainya, dan gambar yang lebih tajam.</string>
+    <string name="menu_depth_of_field">Kedalaman bidang</string>
+    <string name="preset_lowest">Terendah</string>
+    <string name="preset_lowest_line">Tanpa bayangan matahari, tanpa kedalaman bidang, dan adegan 3D yang lebih kecil, pada frame rate tercepat yang sanggup dipertahankan perangkat ini: untuk perangkat yang kewalahan dengan preset lain.</string>
     <string name="sharpening">Penajaman: %1$d%%</string>
     <string name="sharpening_off">Penajaman: mati</string>
     <string name="sharpening_hint">Mempertajam gambar saat diperbesar ke layar, sehingga sebagian detail yang kabur akibat pembesaran kembali; 80 hingga 100% itulah yang paling mendekati gambar yang digambar pada ukuran asli layar. Game lalu ditampilkan pada resolusi penuh layar, berapa pun skala resolusinya. Biayanya sepertiga hingga setengah milidetik waktu chip grafis per frame: beberapa frame per detik jika chip sudah di batasnya.</string>
@@ -314,10 +321,7 @@
     <string name="section_bots">Bot</string>
     <string name="section_unlocks">Buka kunci</string>
     <string name="section_matches">Pertandingan</string>
-    <string name="unlock_all_items">Buka semua kamo dan item</string>
-    <string name="unlock_all_items_hint">Semua senjata, attachment, kamuflase, reticle, proficiency, perk, equipment, death streak, strike package streak, gelar, dan emblem bisa dipilih berapa pun rank Anda, dan tersedia lima belas kelas kustom. Hanya perangkat ini yang membacanya begitu: tidak ada yang ditulis ke statistik, dan jika dinonaktifkan, yang benar-benar Anda raih akan tampil lagi. Berlaku saat game dijalankan berikutnya.</string>
-    <string name="unlock_all_items_aw">Buka semua item</string>
-    <string name="unlock_all_items_hint_aw">Di Xbox LIVE semua senjata, attachment, perk, kemampuan Exo, launcher, scorestreak, dan wildcard bisa dipilih berapa pun rank Anda (System Link sudah menampilkan semuanya sendiri). Hanya perangkat ini yang membacanya begitu: tidak ada yang ditulis ke statistik, dan jika dinonaktifkan, yang benar-benar Anda raih akan tampil lagi. Berlaku saat game dijalankan berikutnya.</string>
+    <string name="unlock_everything_hint">Semua yang dikunci game di balik rank atau progres bisa dipakai sejak awal: senjata, attachment, perk, streak, equipment, kamuflase, gelar, emblem, dan kelas kustom di multiplayer, serta misi dan mode co-op di campaign. Yang Anda raih sendiri tetap disimpan (salinannya dibuat sebelum game mengubah apa pun milik Anda), dan jika dinonaktifkan, progres normal game kembali. Berlaku saat game dijalankan berikutnya.</string>
     <string name="camo_packs">Paket kamo</string>
     <string name="camo_packs_hint">Kamuflase tambahan, tercantum di bawah Gold di Create a Class di samping kamuflase bawaan game. Lihat paket dan pembuatnya, nonaktifkan salah satunya, atau tambahkan mod kamuflase PC yang Anda unduh.</string>
     <string name="bot_count">Bot di pertandingan saya: %1$d</string>
@@ -714,7 +718,7 @@
     <string name="hud_close">[▲ Tutup]</string>
     <string name="hud_console">[⚡ CMD]</string>
     <string name="hud_not_known">T/A</string>
-    <string name="hud_battery_charging">"\" (mengisi daya, %1$d%%)\""</string>
+    <string name="hud_battery_charging">" (mengisi daya, %1$d%%)"</string>
     <string name="hud_ram_value">%1$d MB (aplikasi) / %2$d MB (total)</string>
     <string name="hud_section_fps">FPS / WAKTU FRAME</string>
     <string name="hud_presented">Ditampilkan: %1$s frame  ·  %2$s</string>
@@ -730,7 +734,7 @@
     <string name="hud_ram">RAM aplikasi / perangkat: %1$s</string>
     <string name="hud_render">Dirender pada: %1$d×%2$d  •  Layar: %3$d Hz</string>
     <string name="hud_held">Dibatasi ke: %1$d FPS</string>
-    <string name="hud_held_auto">"\" (otomatis)\""</string>
+    <string name="hud_held_auto">" (otomatis)"</string>
     <string name="hud_gpu">GPU: %1$s ms</string>
     <string name="hud_scene">Adegan: %1$d%%</string>
     <string name="hud_limit">Batas: %1$s</string>
@@ -763,4 +767,6 @@
     <string name="driver_rescue_broken">Driver ini diketahui crash dengan game ini pada chip ponsel ini.</string>
     <string name="driver_rescue_use">Pakai yang disarankan</string>
     <string name="driver_rescue_keep">Tetap pakai milikku</string>
+    <string name="status_disc_not_set">%1$s dimainkan dari file .iso-nya, dan belum ada yang diatur: folder game hanya berisi file executable, dan file .iso tidak ditemukan di tempat semula maupun di Download. Pilih lagi; simpanan game kamu tetap aman.</string>
+    <string name="choose_disc_image">Pilih file .iso</string>
 </resources>

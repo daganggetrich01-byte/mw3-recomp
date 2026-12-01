@@ -3,247 +3,47 @@ on:
   workflow_dispatch:
 
 jobs:
-  alias:
+  memscan2:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
-      - name: Uji atribut alias dan lihat entitlement
+      - name: Pemindaian tambahan (v13)
         shell: bash
         run: |
           set +e
           OUT="$GITHUB_STEP_SUMMARY"
-          W="$RUNNER_TEMP/al"
-          mkdir -p "$W"
-          cd "$W"
-          cat > a.cpp <<'EOF'
-          extern "C" void imp(void) {}
-          extern "C" __attribute__((alias("imp"))) void wk(void);
-          EOF
-          cat > b.cpp <<'EOF'
-          extern "C" void imp(void) {}
-          extern "C" __attribute__((weak, alias("imp"))) void wk(void);
-          EOF
-          echo "## Uji atribut alias untuk iOS (v11)" >> "$OUT"
-          for f in a b; do
-            R=$(xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=16.0 -c $f.cpp -o $f.o 2>&1)
-            C=$?
-            { echo "### Berkas $f.cpp: kode keluar $C"; echo '~~~'; echo "$R" | head -6 | cut -c1-200; echo '~~~'; } >> "$OUT"
-          done
-          cd "$GITHUB_WORKSPACE"
-          { echo "### ios/mw3.entitlements"; echo '~~~'; cat ios/mw3.entitlements 2>&1 | head -30; echo '~~~'; } >> "$OUT"
+          sec() { { echo "### $1"; echo '~~~'; } >> "$OUT"; }
+          end() { echo '~~~' >> "$OUT"; }
+          echo "## Pemindaian tambahan (v13)" >> "$OUT"
 
-  devicetest2:
-    runs-on: macos-15-intel
-    steps:
-      - name: Bangun aplikasi uji 2
-        shell: bash
-        run: |
-          set -e
-          mkdir -p t && cd t
+          sec "A. Pemakaian mmap di luar runtime/android"
+          grep -rn 'mmap(' runtime --include='*.cpp' --include='*.h' | grep -v '^runtime/android/' | head -30 | cut -c1-170 >> "$OUT"
+          end
 
-          cat > main.m <<'EOF'
-          #import <UIKit/UIKit.h>
-          #include <errno.h>
-          #include <stdarg.h>
-          #include <string.h>
-          #include <sys/mman.h>
-          #include <unistd.h>
-          #include <mach/mach.h>
-          #include <mach/memory_object_types.h>
-          #include <os/proc.h>
+          sec "B. Cara membaca ISO (kernel/files.cpp)"
+          grep -nE 'pread|read\(|fread|ifstream|SDL_IOFromFile|MAP_|mmap|lseek|O_RDONLY|iso|Iso|ISO' runtime/kernel/files.cpp | head -30 | cut -c1-170 >> "$OUT"
+          end
 
-          #ifndef MAP_NORESERVE
-          #define MAP_NORESERVE 0
-          #endif
+          sec "C. Ekstensi Vulkan yang disebut di kode"
+          grep -rhoiE 'VK_(KHR|EXT|GOOGLE|AMD|NV|IMG|ARM|QCOM)_[a-z0-9_]+' runtime/gpu | tr 'A-Z' 'a-z' | sort | uniq -c | sort -rn | head -60 >> "$OUT"
+          end
 
-          static FILE* g_f = NULL;
-          static UITextView* g_tv = nil;
+          sec "D. Thread dan ukuran stack"
+          grep -rnE 'pthread_attr_setstacksize|StackSize|stack_size|std::thread|pthread_create' runtime/kernel/threads.cpp runtime/platform.cpp runtime/platform.h | head -25 | cut -c1-170 >> "$OUT"
+          end
 
-          static void L(NSString* fmt, ...)
-          {
-              va_list ap;
-              va_start(ap, fmt);
-              NSString* s = [[NSString alloc] initWithFormat:fmt arguments:ap];
-              va_end(ap);
-              if (g_f) { fputs([s UTF8String], g_f); fputs("\n", g_f); fflush(g_f); fsync(fileno(g_f)); }
-              dispatch_async(dispatch_get_main_queue(), ^{
-                  g_tv.text = [g_tv.text stringByAppendingFormat:@"%@\n", s];
-              });
-          }
+          sec "E. Penanganan sinyal dan pelacak tulis GPU"
+          grep -rnE 'sigaction|SIGSEGV|SIGBUS|HandleFault|mprotect' runtime --include='*.cpp' --include='*.h' | grep -v '^runtime/android/' | head -25 | cut -c1-170 >> "$OUT"
+          end
 
-          static void Footprint(const char* tag)
-          {
-              task_vm_info_data_t info;
-              mach_msg_type_number_t cnt = TASK_VM_INFO_COUNT;
-              if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &cnt) == KERN_SUCCESS)
-                  L(@"  [%s] footprint %llu MB | sisa batas %llu MB | available %zu MB", tag,
-                    (unsigned long long)(info.phys_footprint >> 20),
-                    (unsigned long long)(info.limit_bytes_remaining >> 20),
-                    (size_t)(os_proc_available_memory() >> 20));
-              else
-                  L(@"  [%s] task_info gagal", tag);
-          }
+          sec "F. Titik masuk program"
+          grep -nE 'int main|SDL_main|SDL_MAIN|SDL_Init|SDL_CreateWindow|SDL_WINDOW_VULKAN' runtime/main.cpp runtime/gpu/*.cpp runtime/gpu/vulkan/*.cpp 2>/dev/null | head -20 | cut -c1-170 >> "$OUT"
+          end
 
-          static void RunTests(void)
-          {
-              L(@"== Info awal ==");
-              Footprint("awal");
+          sec "G. Switch kualitas di docs/switches.md"
+          grep -niE 'scale|resolution|fps|frame|shadow|msaa|multiplier|dynamic|texture|mip|memory|budget' docs/switches.md | head -50 | cut -c1-190 >> "$OUT"
+          end
 
-              L(@"== Tes A: batas ruang alamat ==");
-              unsigned long long gib[] = {4, 5, 6, 7, 8};
-              for (int i = 0; i < 5; i++) {
-                  size_t n = (size_t)(gib[i] << 30);
-                  void* p = mmap(NULL, n, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-                  if (p == MAP_FAILED) L(@"  satu blok %llu GiB: GAGAL errno=%d", gib[i], errno);
-                  else { L(@"  satu blok %llu GiB: berhasil", gib[i]); munmap(p, n); }
-              }
-              void* chunks[40];
-              int nc = 0;
-              for (int i = 0; i < 40; i++) {
-                  void* p = mmap(NULL, (size_t)1 << 30, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-                  if (p == MAP_FAILED) { L(@"  blok 1 GiB berhasil %d kali, lalu gagal errno=%d", nc, errno); break; }
-                  chunks[nc++] = p;
-              }
-              if (nc == 40) L(@"  40 blok 1 GiB (40 GiB total) semua berhasil");
-              for (int i = 0; i < nc; i++) munmap(chunks[i], (size_t)1 << 30);
-
-              L(@"== Tes B: bank 512 MB di alamat tetap dalam reservasi 4 GiB ==");
-              size_t span = (size_t)4 << 30;
-              uint8_t* base = (uint8_t*)mmap(NULL, span, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-              if (base == (uint8_t*)MAP_FAILED) {
-                  L(@"  reservasi 4 GiB gagal errno=%d", errno);
-              } else {
-                  memory_object_size_t sz = 512ULL << 20;
-                  mach_port_t entry = MACH_PORT_NULL;
-                  kern_return_t kr = mach_make_memory_entry_64(mach_task_self(), &sz, 0,
-                      VM_PROT_READ | VM_PROT_WRITE | MAP_MEM_NAMED_CREATE, &entry, MACH_PORT_NULL);
-                  L(@"  membuat entry: kr=%d", kr);
-                  if (kr == KERN_SUCCESS) {
-                      vm_address_t a1 = (vm_address_t)base + (256ULL << 20);
-                      vm_address_t a2 = (vm_address_t)base + (2048ULL << 20);
-                      kern_return_t k1 = vm_map(mach_task_self(), &a1, sz, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, entry, 0, FALSE,
-                          VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
-                      kern_return_t k2 = vm_map(mach_task_self(), &a2, sz, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, entry, 0, FALSE,
-                          VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
-                      L(@"  vm_map tetap 1: kr=%d | 2: kr=%d", k1, k2);
-                      if (k1 == KERN_SUCCESS && k2 == KERN_SUCCESS) {
-                          *(volatile int*)a1 = 4242;
-                          L(@"  tulis lewat alamat 1, baca lewat 2: %d (harap 4242)", *(volatile int*)a2);
-                          int m1 = mprotect((void*)a1, 16384, PROT_READ);
-                          int m2 = mprotect((void*)a1, 16384, PROT_READ | PROT_WRITE);
-                          L(@"  mprotect baca-saja: %d | kembali tulis: %d (harap 0 0)", m1, m2);
-                          Footprint("sebelum isi bank");
-                          memset((void*)a1, 1, (size_t)sz);
-                          Footprint("setelah isi bank 512 MB");
-                      }
-                  }
-              }
-              L(@"== Selesai semua tes ==");
-          }
-
-          @interface AD : UIResponder <UIApplicationDelegate>
-          @property (strong) UIWindow* window;
-          @end
-
-          @implementation AD
-          - (BOOL)application:(UIApplication*)app didFinishLaunchingWithOptions:(NSDictionary*)o
-          {
-              self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-              UIViewController* vc = [UIViewController new];
-              g_tv = [[UITextView alloc] initWithFrame:vc.view.bounds];
-              g_tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-              g_tv.editable = NO;
-              g_tv.backgroundColor = UIColor.blackColor;
-              g_tv.textColor = UIColor.greenColor;
-              g_tv.font = [UIFont fontWithName:@"Menlo" size:11];
-              g_tv.textContainerInset = UIEdgeInsetsMake(50, 8, 20, 8);
-              [vc.view addSubview:g_tv];
-              self.window.rootViewController = vc;
-              [self.window makeKeyAndVisible];
-
-              NSString* docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-              NSString* log = [docs stringByAppendingPathComponent:@"log.txt"];
-              NSString* old = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil];
-              if (old.length) {
-                  g_tv.text = [NSString stringWithFormat:@"=== SESI SEBELUMNYA ===\n%@\n=== SESI INI ===\n", old];
-              }
-              g_f = fopen(log.UTF8String, "w");
-
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
-                             dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ RunTests(); });
-              return YES;
-          }
-          @end
-
-          int main(int argc, char* argv[])
-          {
-              @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass([AD class])); }
-          }
-          EOF
-
-          cat > Info.plist <<'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleExecutable</key><string>MWTest</string>
-            <key>CFBundleIdentifier</key><string>BUNDLEID</string>
-            <key>CFBundleName</key><string>MWTest2</string>
-            <key>CFBundleDisplayName</key><string>MW Tes 2</string>
-            <key>CFBundleVersion</key><string>1</string>
-            <key>CFBundleShortVersionString</key><string>1.0</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>MinimumOSVersion</key><string>16.0</string>
-            <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-            <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
-            <key>UILaunchScreen</key><dict/>
-          </dict>
-          </plist>
-          EOF
-
-          cat > ent.plist <<'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>com.apple.developer.kernel.increased-memory-limit</key><true/>
-            <key>com.apple.developer.kernel.extended-virtual-addressing</key><true/>
-          </dict>
-          </plist>
-          EOF
-
-          CC="xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0"
-          $CC -fobjc-arc -o MWTest main.m -framework UIKit -framework Foundation
-
-          make_ipa() {
-            name="$1"
-            bid="$2"
-            ent="$3"
-            rm -rf "P_$name"
-            mkdir -p "P_$name/Payload/MWTest.app"
-            cp MWTest "P_$name/Payload/MWTest.app/"
-            sed "s/BUNDLEID/$bid/" Info.plist > "P_$name/Payload/MWTest.app/Info.plist"
-            if [ "$ent" = yes ]; then
-              codesign -f -s - --entitlements ent.plist "P_$name/Payload/MWTest.app" || echo "codesign gagal"
-            fi
-            (cd "P_$name" && zip -qry "../MWTest2-$name.ipa" Payload)
-          }
-          make_ipa plain com.example.mwtest2 no
-          make_ipa ent com.example.mwtest2ent yes
-          ls -la MWTest2-*.ipa
-
-          {
-            echo "## Aplikasi uji 2"
-            echo "Dua IPA dibuat: plain (tanpa entitlement) dan ent (dengan entitlement memori). Unduh dari Artifacts."
-            echo '~~~'
-            codesign -d --entitlements :- "P_ent/Payload/MWTest.app" 2>&1 | head -12
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MWTest2
-          path: |
-            t/MWTest2-plain.ipa
-            t/MWTest2-ent.ipa
+          sec "H. Dekoder BC: fungsi dan format keluaran"
+          grep -nE 'void |VK_FORMAT|RGBA|BGRA|bytes|size' runtime/gpu/vulkan/bc_decoder.cpp | head -30 | cut -c1-170 >> "$OUT"
+          end

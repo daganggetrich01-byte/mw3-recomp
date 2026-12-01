@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  discover:
+  docs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
@@ -12,70 +12,91 @@ jobs:
       - name: Terapkan patch fase 1
         shell: bash
         run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
-      - name: Kumpulkan informasi (v7)
+      - name: Kumpulkan informasi (v8)
         shell: bash
         run: |
           set +e
           OUT="$GITHUB_STEP_SUMMARY"
           sec() { { echo "### $1"; echo '~~~'; } >> "$OUT"; }
           end() { echo '~~~' >> "$OUT"; }
-          echo "## Penemuan build iOS (v7)" >> "$OUT"
+          echo "## Penemuan build iOS (v8)" >> "$OUT"
 
-          sec "A. Fungsi sub_ yang masih gagal"
+          sec "A. Asal nama sub_ (macro)"
           {
-            grep -rn 'sub_8227CF20' runtime | cut -c1-170 | head -6
+            grep -rnE 'define +GUEST_FUNC|define +T_Cbuf_AddText' runtime | head -6 | cut -c1-200
             echo "-----"
-            sed -n 46,56p runtime/console.cpp
-            echo "-----"
-            grep -rn 'sub_822881B8' runtime | cut -c1-170 | head -6
-            echo "-----"
-            sed -n 72,78p runtime/coop_frame_size.cpp
+            grep -n 'T_Cbuf_AddText' runtime/title.h | head -4 | cut -c1-200
           } >> "$OUT"
           end
 
-          sec "B. Berkas dan folder utama"
+          for f in docs/game-library.md docs/MW3-BUILD.md docs/MW3-LOCAL-RUN.md; do
+            sec "B. $f (80 baris pertama)"
+            sed -n 1,80p "$f" 2>/dev/null | fold -s -w 180 >> "$OUT"
+            end
+          done
+
+          for spec in "cmake/game_library.cmake:1,70" "cmake/game_abi.cmake:1,50" "cmake/game_library.list:1,15" "cmake/ios.cmake:1,60"; do
+            f="${spec%%:*}"
+            r="${spec##*:}"
+            sec "C. $f"
+            sed -n "${r}p" "$f" 2>/dev/null | cut -c1-170 >> "$OUT"
+            end
+          done
+
+          sec "D. MW2_SPLIT di CMakeLists.txt"
+          grep -nE 'MW2_SPLIT|game_library|game_abi' CMakeLists.txt | head -30 | cut -c1-180 >> "$OUT"
+          end
+
+          sec "E. runtime/android/game_library.cpp (70 baris pertama)"
+          sed -n 1,70p runtime/android/game_library.cpp 2>/dev/null | cut -c1-170 >> "$OUT"
+          end
+
+          sec "F. Loader Vulkan (loader.cpp baris 55-85)"
+          sed -n 55,85p runtime/gpu/vulkan/loader.cpp | cut -c1-170 >> "$OUT"
+          end
+
+          sec "G. build.sh: baris penting"
+          grep -nE '^# |TITLE|VERSION|XenonRecomp|xex|iso|ISO|extract' build.sh | head -50 | cut -c1-170 >> "$OUT"
+          end
+
+          sec "H. Sisa daftar docs/ dan folder FFmpeg"
           {
-            ls
+            ls docs | sed -n 36,100p
             echo "-----"
-            ls .github/workflows
+            ls third_party/ffmpeg-xenia | head -30
             echo "-----"
-            ls ios cmake tools docs 2>/dev/null | head -40
-            echo "-----"
-            ls third_party 2>/dev/null | head -30
+            grep -nE 'add_library|ffmpeg_xma|enable_language|ASM|x86|arm|NEON|ARCH' third_party/ffmpeg-xenia/CMakeLists.txt | head -30 | cut -c1-170
           } >> "$OUT"
           end
 
-          sec "C. README: judul dan baris build/install"
-          {
-            grep -nE '^#' README* | head -40 | cut -c1-170
-            echo "-----"
-            grep -niE 'cmake|build|install|iso|xex|recomp|ffmpeg|moltenvk|ios' README* | head -40 | cut -c1-170
-          } >> "$OUT"
-          end
-
-          sec "D. CMakeLists.txt (beberapa bagian)"
-          for r in 1,30 125,170 255,275 560,600 620,680; do
-            echo "--- baris $r"
-            sed -n "${r}p" CMakeLists.txt | cut -c1-170
-          done >> "$OUT"
-          end
-
-          sec "E. FFmpeg, MoltenVK, Vulkan di CMake"
-          grep -niE 'ffmpeg|avcodec|moltenvk|vulkan' CMakeLists.txt | head -30 | cut -c1-170 >> "$OUT"
-          end
-
-          sec "F. Vulkan: loader dan pembuatan surface"
-          grep -rnE 'dlopen|libvulkan|vkGetInstanceProcAddr|SDL_Vulkan|CreateAndroidSurface|CreateMetalSurface|CreateXlibSurface|CreateWaylandSurface|VK_USE_PLATFORM|VK_KHR_[a-z_]*surface' runtime/gpu | head -30 | cut -c1-170 >> "$OUT"
-          end
-
-          sec "G. install.cpp dan lokasi data aplikasi"
-          {
-            sed -n 75,110p runtime/install/install.cpp | cut -c1-170
-            echo "-----"
-            grep -nE 'HOME|XDG|Documents|getenv|SDL_GetPrefPath|SDL_GetBasePath|filesDir' runtime/install/install.cpp runtime/platform.cpp runtime/env.cpp 2>/dev/null | head -20 | cut -c1-170
-          } >> "$OUT"
-          end
-
-          sec "H. platform.cpp: pembacaan /proc"
-          sed -n 604,670p runtime/platform.cpp | cut -c1-150 >> "$OUT"
-          end
+  ffmpeg:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Uji build FFmpeg untuk iOS
+        shell: bash
+        run: |
+          set +e
+          OUT="$GITHUB_STEP_SUMMARY"
+          echo "## Uji FFmpeg untuk iOS (v8)" >> "$OUT"
+          B="$RUNNER_TEMP/ff"
+          cmake -S third_party/ffmpeg-xenia -B "$B" \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY > cfg.txt 2>&1
+          CFG=$?
+          { echo "Konfigurasi: kode keluar $CFG"; echo '~~~'; tail -25 cfg.txt | cut -c1-200; echo '~~~'; } >> "$OUT"
+          if [ $CFG -eq 0 ]; then
+            cmake --build "$B" --parallel 4 -- -k > build.txt 2>&1
+            BLD=$?
+            {
+              echo "Build: kode keluar $BLD | Jumlah baris error: $(grep -c 'error:' build.txt)"
+              echo '~~~'
+              grep -m12 'error:' build.txt | cut -c1-220
+              echo '---'
+              tail -8 build.txt | cut -c1-200
+              echo '~~~'
+            } >> "$OUT"
+          fi

@@ -12,91 +12,144 @@ jobs:
       - name: Terapkan patch fase 1
         shell: bash
         run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
-      - name: Kumpulkan informasi (v8)
+      - name: Kumpulkan informasi (v9)
         shell: bash
         run: |
           set +e
           OUT="$GITHUB_STEP_SUMMARY"
           sec() { { echo "### $1"; echo '~~~'; } >> "$OUT"; }
           end() { echo '~~~' >> "$OUT"; }
-          echo "## Penemuan build iOS (v8)" >> "$OUT"
+          echo "## Penemuan build iOS (v9)" >> "$OUT"
 
-          sec "A. Asal nama sub_ (macro)"
+          sec "A. docs/BUILD-WITHOUT-PC.md (90 baris pertama)"
+          sed -n 1,90p docs/BUILD-WITHOUT-PC.md 2>/dev/null | fold -s -w 180 >> "$OUT"
+          end
+
+          sec "B. Folder ios/ dan README-IOS.md"
           {
-            grep -rnE 'define +GUEST_FUNC|define +T_Cbuf_AddText' runtime | head -6 | cut -c1-200
+            ls ios
             echo "-----"
-            grep -n 'T_Cbuf_AddText' runtime/title.h | head -4 | cut -c1-200
+            sed -n 1,70p ios/README-IOS.md 2>/dev/null | fold -s -w 180
           } >> "$OUT"
           end
 
-          for f in docs/game-library.md docs/MW3-BUILD.md docs/MW3-LOCAL-RUN.md; do
-            sec "B. $f (80 baris pertama)"
-            sed -n 1,80p "$f" 2>/dev/null | fold -s -w 180 >> "$OUT"
-            end
-          done
-
-          for spec in "cmake/game_library.cmake:1,70" "cmake/game_abi.cmake:1,50" "cmake/game_library.list:1,15" "cmake/ios.cmake:1,60"; do
-            f="${spec%%:*}"
-            r="${spec##*:}"
-            sec "C. $f"
-            sed -n "${r}p" "$f" 2>/dev/null | cut -c1-170 >> "$OUT"
-            end
-          done
-
-          sec "D. MW2_SPLIT di CMakeLists.txt"
-          grep -nE 'MW2_SPLIT|game_library|game_abi' CMakeLists.txt | head -30 | cut -c1-180 >> "$OUT"
-          end
-
-          sec "E. runtime/android/game_library.cpp (70 baris pertama)"
-          sed -n 1,70p runtime/android/game_library.cpp 2>/dev/null | cut -c1-170 >> "$OUT"
-          end
-
-          sec "F. Loader Vulkan (loader.cpp baris 55-85)"
-          sed -n 55,85p runtime/gpu/vulkan/loader.cpp | cut -c1-170 >> "$OUT"
-          end
-
-          sec "G. build.sh: baris penting"
-          grep -nE '^# |TITLE|VERSION|XenonRecomp|xex|iso|ISO|extract' build.sh | head -50 | cut -c1-170 >> "$OUT"
-          end
-
-          sec "H. Sisa daftar docs/ dan folder FFmpeg"
+          sec "C. CMakeLists.txt: logika MW2_SPLIT (baris 285-312 dan 365-450)"
           {
-            ls docs | sed -n 36,100p
+            sed -n 285,312p CMakeLists.txt
             echo "-----"
-            ls third_party/ffmpeg-xenia | head -30
+            sed -n 365,450p CMakeLists.txt
+          } | cut -c1-170 >> "$OUT"
+          end
+
+          sec "D. config/abi"
+          {
+            ls config/abi 2>/dev/null
             echo "-----"
-            grep -nE 'add_library|ffmpeg_xma|enable_language|ASM|x86|arm|NEON|ARCH' third_party/ffmpeg-xenia/CMakeLists.txt | head -30 | cut -c1-170
+            ls config/abi/* 2>/dev/null | head -20
           } >> "$OUT"
           end
+
+          sec "E. Antarmuka pemuat library game (game_library.h)"
+          {
+            find runtime -name 'game_library.h' | head -3
+            echo "-----"
+            sed -n 1,60p "$(find runtime -name 'game_library.h' | head -1)" 2>/dev/null | cut -c1-170
+          } >> "$OUT"
+          end
+
+          sec "F. title.h: makro GUEST_FUNC, GUEST_ORIGINAL, MW2_SPLIT"
+          grep -nE 'define +GUEST_FUNC|define +GUEST_ORIGINAL|define +GUEST_HOOK|MW2_SPLIT' runtime/title.h | head -20 | cut -c1-200 >> "$OUT"
+          end
+
+  weakbind:
+    runs-on: macos-15-intel
+    steps:
+      - name: Uji penggantian fungsi weak di Mach-O
+        shell: bash
+        run: |
+          set +e
+          OUT="$GITHUB_STEP_SUMMARY"
+          W="$RUNNER_TEMP/wb"
+          mkdir -p "$W"
+          cd "$W"
+          cat > game.c <<'EOF'
+          __attribute__((weak)) int sub_A(void) { return 1; }
+          __attribute__((weak)) int sub_B(void) { return 2; }
+          int call_A_direct(void) { return sub_A(); }
+          int call_B_direct(void) { return sub_B(); }
+          int (*table[2])(void) = { sub_A, sub_B };
+          int call_A_table(void) { return table[0](); }
+          EOF
+          cat > main.c <<'EOF'
+          #include <dlfcn.h>
+          #include <stdio.h>
+          int sub_A(void) { return 100; }
+          int main(void)
+          {
+              void* h = dlopen("./libgame.dylib", RTLD_NOW | RTLD_LOCAL);
+              if (!h) { printf("dlopen gagal: %s\n", dlerror()); return 2; }
+              int (*a)(void) = (int (*)(void))dlsym(h, "call_A_direct");
+              int (*b)(void) = (int (*)(void))dlsym(h, "call_B_direct");
+              int (*t)(void) = (int (*)(void))dlsym(h, "call_A_table");
+              printf("call_A_direct=%d call_B_direct=%d call_A_table=%d\n", a(), b(), t());
+              return 0;
+          }
+          EOF
+          {
+            echo "## Uji penggantian fungsi weak di Mach-O (v9)"
+            echo "Jika mekanisme berhasil: call_A_direct=100 call_B_direct=2 call_A_table=100"
+          } >> "$OUT"
+          run_variant() {
+            name="$1"; dylibflags="$2"; exeflags="$3"
+            rm -f libgame.dylib main
+            clang -dynamiclib -o libgame.dylib game.c $dylibflags > b1.txt 2>&1
+            clang -o main main.c $exeflags >> b1.txt 2>&1
+            res=$(./main 2>&1)
+            { echo "### Varian: $name"; echo '~~~'; echo "$res"; head -5 b1.txt; echo '~~~'; } >> "$OUT"
+          }
+          run_variant "biasa" "" ""
+          run_variant "exe mengekspor simbol (-export_dynamic)" "" "-Wl,-export_dynamic"
+          run_variant "export_dynamic + dylib flat_namespace" "-Wl,-flat_namespace" "-Wl,-export_dynamic"
 
   ffmpeg:
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - name: Uji build FFmpeg untuk iOS
+      - name: Uji build FFmpeg untuk iOS (v9)
         shell: bash
         run: |
           set +e
           OUT="$GITHUB_STEP_SUMMARY"
-          echo "## Uji FFmpeg untuk iOS (v8)" >> "$OUT"
-          B="$RUNNER_TEMP/ff"
-          cmake -S third_party/ffmpeg-xenia -B "$B" \
+          W="$RUNNER_TEMP/ffw"
+          mkdir -p "$W"
+          cat > "$W/CMakeLists.txt" <<EOF
+          cmake_minimum_required(VERSION 3.20)
+          project(ffwrap C CXX)
+          add_subdirectory("$GITHUB_WORKSPACE/third_party/ffmpeg-xenia" ffmpeg_xma)
+          EOF
+          cmake -S "$W" -B "$W/b" \
             -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
             -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY > cfg.txt 2>&1
           CFG=$?
-          { echo "Konfigurasi: kode keluar $CFG"; echo '~~~'; tail -25 cfg.txt | cut -c1-200; echo '~~~'; } >> "$OUT"
+          {
+            echo "## Uji FFmpeg untuk iOS (v9)"
+            echo "Konfigurasi: kode keluar $CFG"
+            echo '~~~'
+            tail -20 cfg.txt | cut -c1-200
+            echo '~~~'
+          } >> "$OUT"
           if [ $CFG -eq 0 ]; then
-            cmake --build "$B" --parallel 4 -- -k > build.txt 2>&1
+            cmake --build "$W/b" --parallel 4 -- -k > build.txt 2>&1
             BLD=$?
             {
-              echo "Build: kode keluar $BLD | Jumlah baris error: $(grep -c 'error:' build.txt)"
+              echo "Build: kode keluar $BLD | Baris error: $(grep -c 'error:' build.txt)"
               echo '~~~'
               grep -m12 'error:' build.txt | cut -c1-220
               echo '---'
-              tail -8 build.txt | cut -c1-200
+              tail -6 build.txt | cut -c1-200
               echo '~~~'
             } >> "$OUT"
           fi

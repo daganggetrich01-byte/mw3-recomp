@@ -23,7 +23,8 @@ and compiled for your device, with a small runtime standing in for the console
 Other games: [Modern Warfare 3](https://github.com/yassinsolim/mw3-recomp)
 (also builds for Windows) · [Call of Duty 4](https://github.com/yassinsolim/cod4-recomp) ·
 [Advanced Warfare](https://github.com/yassinsolim/aw-recomp) ·
-[Black Ops III](https://github.com/yassinsolim/bo3-recomp)
+[Black Ops III](https://github.com/yassinsolim/bo3-recomp) ·
+[World at War](https://github.com/yassinsolim/waw-recomp)
 
 **Supported devices** (tested = run by the project on every release; nothing else is):
 

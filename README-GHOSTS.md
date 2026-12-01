@@ -191,6 +191,11 @@ This is a first release. What is **not** right, or has not been shown:
 - **No level was played from start to finish.** Only the first level's
   opening was played; most of the eighteen were never opened.
 - **Extinction beyond the first hive was not played**, and only alone.
+- **Once, Extinction stayed black from the start.** In one start of the
+  release gate's tests on the Flip 2 the game drew nothing and loaded no
+  textures for the whole run; the next start played. The cause is not
+  known: if it happens to you, quit from the menu, start again and
+  **Share log**.
 - **Sound was never judged by ear**: the mixer runs and drops nothing, and
   that is all that was measured.
 - **The other languages on the install disc were not tried.**

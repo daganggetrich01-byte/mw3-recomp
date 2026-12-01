@@ -1,7 +1,9 @@
 [![Latest release](https://img.shields.io/github/v/release/yassinsolim/mw2-recomp?label=release)](https://github.com/yassinsolim/mw2-recomp/releases/latest) [![Downloads](https://img.shields.io/github/downloads/yassinsolim/mw2-recomp/total?label=downloads)](https://github.com/yassinsolim/mw2-recomp/releases) [![Join our Discord](https://img.shields.io/badge/Discord-join%20our%20server-5865F2?logo=discord&logoColor=white)](https://yassin.app/discord) **Help, news and requests: [join our Discord](https://yassin.app/discord).**
 
 # MW2 Recompiled: Modern Warfare 2 on Android
-<!-- CLIP SPOT: the cutscene clip goes here once the owner has approved it (a short looping clip of this app, no old clips). Delete this comment when it goes in. -->
+[![Modern Warfare 2 running natively on an AYN Thor: the opening of The Gulag](docs/media/mw2-cutscene.webp)](https://github.com/yassinsolim/mw2-recomp/releases/latest)
+
+*Recorded on an AYN Thor, played from the author's own disc: the opening of The Gulag, 118 FPS on average (the app's own counter, top left).*
 
 A native Android port of *Call of Duty: Modern Warfare 2*, recompiled from
 **your own Xbox 360 disc**: the campaign, Special Ops and multiplayer in one

@@ -1,7 +1,9 @@
 [![Latest release](https://img.shields.io/github/v/release/yassinsolim/aw-recomp?label=release)](https://github.com/yassinsolim/aw-recomp/releases/latest) [![Downloads](https://img.shields.io/github/downloads/yassinsolim/aw-recomp/total?label=downloads)](https://github.com/yassinsolim/aw-recomp/releases) [![Join our Discord](https://img.shields.io/badge/Discord-join%20our%20server-5865F2?logo=discord&logoColor=white)](https://yassin.app/discord) **Help, news and requests: [join our Discord](https://yassin.app/discord).**
 
 # AW Recompiled: Call of Duty: Advanced Warfare on Android
-<!-- CLIP SPOT: the cutscene clip goes here once the owner has approved it (a short looping clip of this app, no old clips). Delete this comment when it goes in. -->
+[![Advanced Warfare running natively on an AYN Thor: the Induction drop pod](docs/media/aw-cutscene.webp)](https://github.com/yassinsolim/aw-recomp/releases/latest)
+
+*Recorded on an AYN Thor, played from the author's own discs: the drop pod of the Induction mission, 117 FPS on average (the app's own counter, top left).*
 
 A native Android port of *Call of Duty: Advanced Warfare*, recompiled from
 **your own Xbox 360 discs**: the campaign, multiplayer and Exo Survival in one

@@ -3,47 +3,83 @@ on:
   workflow_dispatch:
 
 jobs:
-  memscan2:
+  dump:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
-      - name: Pemindaian tambahan (v13)
+        with:
+          fetch-depth: 0
+      - name: Terapkan patch fase 1 (jika bisa)
+        shell: bash
+        run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch || echo "patch tidak diterapkan"
+      - name: Kumpulkan kode untuk dianalisis (v14)
         shell: bash
         run: |
           set +e
-          OUT="$GITHUB_STEP_SUMMARY"
-          sec() { { echo "### $1"; echo '~~~'; } >> "$OUT"; }
-          end() { echo '~~~' >> "$OUT"; }
-          echo "## Pemindaian tambahan (v13)" >> "$OUT"
+          D="$RUNNER_TEMP/dump.txt"
+          : > "$D"
 
-          sec "A. Pemakaian mmap di luar runtime/android"
-          grep -rn 'mmap(' runtime --include='*.cpp' --include='*.h' | grep -v '^runtime/android/' | head -30 | cut -c1-170 >> "$OUT"
-          end
+          show() {
+            { echo; echo "######## $1 [$2-$3]"; } >> "$D"
+            if [ -f "$1" ]; then
+              sed -n "$2,$3p" "$1" | cut -c1-220 | nl -ba -v"$2" -w5 -s': ' >> "$D"
+            else
+              echo "(berkas tidak ada)" >> "$D"
+            fi
+          }
 
-          sec "B. Cara membaca ISO (kernel/files.cpp)"
-          grep -nE 'pread|read\(|fread|ifstream|SDL_IOFromFile|MAP_|mmap|lseek|O_RDONLY|iso|Iso|ISO' runtime/kernel/files.cpp | head -30 | cut -c1-170 >> "$OUT"
-          end
+          ctx() {
+            label="$1"; pat="$2"; b="$3"; a="$4"; shift 4
+            { echo; echo "######## $label"; } >> "$D"
+            grep -n -B"$b" -A"$a" -E "$pat" "$@" 2>/dev/null | cut -c1-220 | head -170 >> "$D"
+          }
 
-          sec "C. Ekstensi Vulkan yang disebut di kode"
-          grep -rhoiE 'VK_(KHR|EXT|GOOGLE|AMD|NV|IMG|ARM|QCOM)_[a-z0-9_]+' runtime/gpu | tr 'A-Z' 'a-z' | sort | uniq -c | sort -rn | head -60 >> "$OUT"
-          end
+          { echo "######## git diff --stat (patch fase 1)"; git diff --stat | head -30; } >> "$D"
 
-          sec "D. Thread dan ukuran stack"
-          grep -rnE 'pthread_attr_setstacksize|StackSize|stack_size|std::thread|pthread_create' runtime/kernel/threads.cpp runtime/platform.cpp runtime/platform.h | head -25 | cut -c1-170 >> "$OUT"
-          end
+          show runtime/main.cpp 1 353
 
-          sec "E. Penanganan sinyal dan pelacak tulis GPU"
-          grep -rnE 'sigaction|SIGSEGV|SIGBUS|HandleFault|mprotect' runtime --include='*.cpp' --include='*.h' | grep -v '^runtime/android/' | head -25 | cut -c1-170 >> "$OUT"
-          end
+          ctx "presenter: SDL, jendela, event" "SDL_InitSubSystem|SDL_CreateWindow|SDL_PollEvent|SDL_PumpEvents|SDL_Vulkan_|SDL_SetHint|SDL_GetWindowSize|SDL_HideWindow|SDL_ShowWindow" 2 8 runtime/gpu/vulkan/presenter.cpp
+          show runtime/gpu/vulkan/presenter.cpp 1765 1850
 
-          sec "F. Titik masuk program"
-          grep -nE 'int main|SDL_main|SDL_MAIN|SDL_Init|SDL_CreateWindow|SDL_WINDOW_VULKAN' runtime/main.cpp runtime/gpu/*.cpp runtime/gpu/vulkan/*.cpp 2>/dev/null | head -20 | cut -c1-170 >> "$OUT"
-          end
+          ctx "thread yang menjalankan presenter dan GPU" "std::thread|pthread_create|StartThread|SpawnThread|RunPresenter|PresenterThread" 2 6 runtime/gpu/gpu.cpp runtime/gpu/vulkan/presenter.cpp runtime/main.cpp runtime/gpu/vulkan/renderer_frame.cpp
 
-          sec "G. Switch kualitas di docs/switches.md"
-          grep -niE 'scale|resolution|fps|frame|shadow|msaa|multiplier|dynamic|texture|mip|memory|budget' docs/switches.md | head -50 | cut -c1-190 >> "$OUT"
-          end
+          show runtime/crash.cpp 140 320
+          show runtime/gpu/memory_watch.cpp 60 130
+          show runtime/gpu/memory_watch.cpp 225 300
 
-          sec "H. Dekoder BC: fungsi dan format keluaran"
-          grep -nE 'void |VK_FORMAT|RGBA|BGRA|bytes|size' runtime/gpu/vulkan/bc_decoder.cpp | head -30 | cut -c1-170 >> "$OUT"
-          end
+          show runtime/guest_memory.cpp 120 270
+          ctx "cabang Apple di guest_memory" "__APPLE__|TARGET_OS|mach_|vm_map|memory_entry" 1 6 runtime/guest_memory.cpp
+
+          ctx "platform.cpp: pembuatan thread" "pthread_attr_setstacksize" 25 22 runtime/platform.cpp
+
+          show runtime/gpu/vulkan/loader.cpp 1 140
+
+          ctx "ekstensi Vulkan: wajib atau opsional" "graphics_pipeline_library_extension_name|present_wait_extension_name|google_display_timing_extension_name|multi_draw_extension_name|non_seamless_cube_map_extension_name|extended_dynamic_state_extension_name|subgroup_size_control_extension_name|android_surface|descriptor_indexing_extension_name" 3 5 runtime/gpu
+
+          { echo; echo "######## docs/switches.md: baris anggaran tekstur dan kualitas"; } >> "$D"
+          grep -n -E "MW2_TEXTURE_BUDGET_MB|MW2_SHADOW_SCALE|MW2_ANISOTROPY|MW2_LOD_BIAS" docs/switches.md | cut -c1-700 >> "$D"
+
+          ctx "anggaran tekstur di kode" "TEXTURE_BUDGET|textureBudget|texture_budget" 3 14 runtime --include=*.cpp --include=*.h
+          ctx "tempat dekoder BC dipakai" "bc_decoder|DecodeBC|DecodeTexture|textureCompressionBC|needsDecode|bcDecode" 4 10 runtime/gpu/vulkan/texture_cache.cpp runtime/gpu/vulkan/renderer_scene.cpp runtime/gpu/vulkan/image_memory.cpp
+
+          ctx "pembacaan ISO" "fopen|\\.iso|ISO|iso_path|IsoPath" 2 4 runtime/kernel/files.cpp runtime/install/install.cpp
+          show runtime/install/install.cpp 55 130
+
+          ctx "cara runtime membaca env" "inline .*[Ee]nv|GetEnv|EnvInt|EnvFlag|getenv" 1 5 runtime/env.h runtime/platform.h runtime/platform.cpp
+
+          { echo; echo "######## ios/ dan cmake/"; ls -la ios cmake 2>&1; echo; sed -n 1,80p ios/README-IOS.md 2>/dev/null | cut -c1-200; echo; echo "######## cmake/ios.cmake"; cat cmake/ios.cmake 2>/dev/null | cut -c1-200; } >> "$D"
+          ctx "CMakeLists: blok IOS dan APPLE" "if\\(IOS\\)|if\\(APPLE\\)|elseif\\(APPLE\\)" 1 22 CMakeLists.txt
+
+          {
+            echo "## Dump v14"
+            wc -lc "$D"
+            echo "Unduh artifact bernama dump dari bagian Artifacts, ekstrak, lalu kirim dump.txt ke chat."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dump
+          path: ${{ runner.temp }}/dump.txt
+          if-no-files-found: warn
+          retention-days: 7

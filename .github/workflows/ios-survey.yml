@@ -1,9 +1,9 @@
-name: ios-discovery
+name: ios-survey
 on:
   workflow_dispatch:
 
 jobs:
-  docs:
+  survey:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
@@ -12,116 +12,152 @@ jobs:
       - name: Terapkan patch fase 1
         shell: bash
         run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
-      - name: Kumpulkan informasi (v10)
+      - name: Survei kompilasi seluruh runtime (v6)
         shell: bash
         run: |
           set +e
-          OUT="$GITHUB_STEP_SUMMARY"
-          sec() { { echo "### $1"; echo '~~~'; } >> "$OUT"; }
-          end() { echo '~~~' >> "$OUT"; }
-          echo "## Penemuan build iOS (v10)" >> "$OUT"
-
-          sec "A. Jumlah GUEST_HOOK"
-          {
-            echo "Total: $(grep -rho 'GUEST_HOOK(' runtime --include='*.cpp' | wc -l)"
-            grep -rc 'GUEST_HOOK(' runtime --include='*.cpp' | grep -v ':0$' | sort -t: -k2 -nr | head -25
-          } >> "$OUT"
-          end
-
-          sec "B. title.h: makro hook (baris 2575-2625)"
-          sed -n 2575,2625p runtime/title.h | cut -c1-190 >> "$OUT"
-          end
-
-          sec "C. runtime/android/game_library.cpp (baris 70-170)"
-          sed -n 70,170p runtime/android/game_library.cpp | cut -c1-170 >> "$OUT"
-          end
-
-          sec "D. ios/build-ipa.sh (70 baris pertama)"
-          sed -n 1,70p ios/build-ipa.sh | cut -c1-170 >> "$OUT"
-          end
-
-          sec "E. RECOMPILE_ONLY di build.sh"
-          grep -n 'RECOMPILE_ONLY' build.sh | head -8 | cut -c1-170 >> "$OUT"
-          end
-
-  weakbind2:
-    runs-on: macos-15-intel
-    steps:
-      - name: Uji lanjutan penggantian fungsi di Mach-O
-        shell: bash
-        run: |
-          set +e
-          OUT="$GITHUB_STEP_SUMMARY"
-          W="$RUNNER_TEMP/wb2"
-          mkdir -p "$W"
-          cd "$W"
-          cat > game.c <<'EOF'
-          __attribute__((weak)) int sub_A(void) { return 1; }
-          __attribute__((weak)) int sub_B(void) { return 2; }
-          int call_A_direct(void) { return sub_A(); }
-          int call_B_direct(void) { return sub_B(); }
-          int (*table[2])(void) = { sub_A, sub_B };
-          int call_A_table(void) { return table[0](); }
-          EOF
-          cat > game_undef.c <<'EOF'
-          extern int sub_A(void);
-          __attribute__((weak)) int sub_B(void) { return 2; }
-          int call_A_direct(void) { return sub_A(); }
-          int call_B_direct(void) { return sub_B(); }
-          int (*table[2])(void) = { sub_A, sub_B };
-          int call_A_table(void) { return table[0](); }
-          EOF
-          cat > main_dl.c <<'EOF'
-          #include <dlfcn.h>
-          #include <stdio.h>
-          int sub_A(void) { return 100; }
-          int main(void)
-          {
-              void* h = dlopen("./libgame.dylib", RTLD_NOW | RTLD_LOCAL);
-              if (!h) { printf("dlopen gagal: %s\n", dlerror()); return 2; }
-              int (*a)(void) = (int (*)(void))dlsym(h, "call_A_direct");
-              int (*b)(void) = (int (*)(void))dlsym(h, "call_B_direct");
-              int (*t)(void) = (int (*)(void))dlsym(h, "call_A_table");
-              printf("call_A_direct=%d call_B_direct=%d call_A_table=%d\n", a(), b(), t());
-              return 0;
-          }
-          EOF
-          cat > main_static.c <<'EOF'
-          #include <stdio.h>
-          extern int call_A_direct(void);
-          extern int call_B_direct(void);
-          extern int call_A_table(void);
-          int sub_A(void) { return 100; }
-          int main(void)
-          {
-              printf("call_A_direct=%d call_B_direct=%d call_A_table=%d\n", call_A_direct(), call_B_direct(), call_A_table());
-              return 0;
-          }
-          EOF
-          {
-            echo "## Uji lanjutan Mach-O (v10)"
-            echo "Hasil yang diharapkan jika berhasil: call_A_direct=100 call_B_direct=2 call_A_table=100"
-          } >> "$OUT"
-
-          report() { { echo "### $1"; echo '~~~'; echo "$2"; echo '~~~'; } >> "$OUT"; }
-
-          # Varian 4: flat namespace di executable dan dylib
-          rm -f libgame.dylib main
-          LOG=$(clang -dynamiclib -o libgame.dylib game.c -Wl,-flat_namespace 2>&1; clang -o main main_dl.c -Wl,-flat_namespace -Wl,-export_dynamic 2>&1; ./main 2>&1)
-          report "Varian 4: flat_namespace di executable dan dylib" "$LOG"
-
-          # Varian 5: sub_A dibiarkan undefined, dicari saat load
-          rm -f libgame.dylib main
-          LOG=$(clang -dynamiclib -o libgame.dylib game_undef.c -Wl,-undefined,dynamic_lookup 2>&1; clang -o main main_dl.c -Wl,-export_dynamic 2>&1; ./main 2>&1)
-          report "Varian 5: sub_A undefined di dylib (dynamic_lookup)" "$LOG"
-
-          # Varian 6: link statis
-          rm -f game.o main
-          LOG=$(clang -c game.c -o game.o 2>&1; clang -o main main_static.c game.o 2>&1; ./main 2>&1)
-          report "Varian 6: link statis (game.o digabung ke executable)" "$LOG"
-
-          # Pemeriksaan link untuk iOS arm64 (tidak dijalankan)
+          set +o pipefail
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          rm -f ios.dylib
-          LOG=$(xcrun clang -target arm64-apple-ios16.0 -isysroot "$SDK" -dynamiclib -o ios.dylib game_undef.c -Wl,-undefined,dynamic_lookup 2>&1 && echo "link iOS dengan dynamic_lookup: berhasil")
-          report "Varian 5 untuk target iOS (hanya dibangun, tidak dijalankan)" "$LOG"
+          STUBS="$RUNNER_TEMP/stubs"
+          mkdir -p "$STUBS"
+
+          PPC_H=$(find . -name ppc_context.h -not -path './.git/*' | head -1)
+          if [ -z "$PPC_H" ]; then
+            git clone --depth 1 https://github.com/hedge-dev/XenonRecomp.git "$RUNNER_TEMP/xr" > /dev/null 2>&1
+            PPC_H=$(find "$RUNNER_TEMP/xr" -name ppc_context.h | head -1)
+          fi
+          PPC_DIR=$(dirname "$PPC_H")
+
+          VH=$(find . -path '*/vulkan/vulkan.h' -not -path './.git/*' | head -1)
+          if [ -n "$VH" ]; then
+            VINC=$(dirname "$(dirname "$VH")")
+          else
+            git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git "$RUNNER_TEMP/vh" > /dev/null 2>&1
+            VINC="$RUNNER_TEMP/vh/include"
+          fi
+
+          SH=$(find . -path '*/x86/avx.h' -not -path './.git/*' | head -1)
+          if [ -n "$SH" ]; then
+            SINC=$(dirname "$(dirname "$SH")")
+          else
+            git clone --depth 1 https://github.com/simd-everywhere/simde.git "$RUNNER_TEMP/simde" > /dev/null 2>&1
+            SINC="$RUNNER_TEMP/simde/simde"
+          fi
+
+          SDLH=$(find . -path '*/SDL3/SDL.h' -not -path './.git/*' | head -1)
+          if [ -n "$SDLH" ]; then
+            SDLINC=$(dirname "$(dirname "$SDLH")")
+          else
+            git clone --depth 1 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl" > /dev/null 2>&1
+            SDLINC="$RUNNER_TEMP/sdl/include"
+          fi
+
+          cat > "$STUBS/ppc_config.h" <<'EOF'
+          #pragma once
+          #define PPC_CONFIG_H_INCLUDED
+          #define PPC_IMAGE_BASE 0x82000000ull
+          #define PPC_IMAGE_SIZE 0x100000ull
+          #define PPC_CODE_BASE 0x82000000ull
+          #define PPC_CODE_SIZE 0x100000ull
+          EOF
+
+          {
+            echo '#pragma once'
+            echo '#include <stdint.h>'
+            echo '#include "ppc_config.h"'
+            echo '#include <ppc_context.h>'
+            echo 'inline uint64_t PPC_QueryTimebase() { return 0; }'
+            grep -rhoE 'sub_[0-9A-Fa-f]{8}' runtime --include='*.cpp' --include='*.h' | sort -u | while read -r s; do
+              echo "void $s(PPCContext& ctx, uint8_t* base);"
+            done
+          } > "$STUBS/ppc_recomp_shared.h"
+          NSUB=$(grep -c '^void sub_' "$STUBS/ppc_recomp_shared.h")
+
+          FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=30 -w -I"$STUBS" -include "$STUBS/ppc_config.h" -I"$PPC_DIR" -I"$VINC" -I"$SINC" -Iruntime -DMW2_XEX_SHA256_SP='"0"' -DMW2_BASELINE_CPU -DSIMDE_ENABLE_NATIVE_ALIASES)
+          for d in third_party/*/include third_party/*; do
+            if [ -d "$d" ]; then FLAGS+=(-I"$d"); fi
+          done
+          FLAGS_B=("${FLAGS[@]}" -DMW2_USE_SDL -I"$SDLINC")
+
+          SKIP="runtime/gpu/vulkan/shader_build.cpp runtime/apu/xma.cpp runtime/online/demonware.cpp runtime/online/server.cpp runtime/online/steam.cpp"
+
+          ok=0
+          bad=0
+          skipped=0
+          : > survey.txt
+          : > errs.txt
+          while IFS= read -r f; do
+            case " $SKIP " in
+              *" $f "*) skipped=$((skipped+1)); continue ;;
+            esac
+            out=$(xcrun clang++ "${FLAGS[@]}" "$f" 2>&1)
+            if [ $? -eq 0 ]; then
+              ok=$((ok+1))
+            else
+              bad=$((bad+1))
+              echo "BERKAS: $f" >> survey.txt
+              echo "$out" | grep "error:" | sed "s#$RUNNER_TEMP/##" | cut -c1-200 | head -4 | sed 's/^/    /' >> survey.txt
+              echo "$out" | grep "error:" >> errs.txt
+            fi
+          done < <(find runtime -name '*.cpp' -not -path 'runtime/android/*' | sort)
+
+          okB=0
+          badB=0
+          : > surveyB.txt
+          : > errsB.txt
+          while IFS= read -r f; do
+            case " $SKIP " in
+              *" $f "*) continue ;;
+            esac
+            out=$(xcrun clang++ "${FLAGS_B[@]}" "$f" 2>&1)
+            if [ $? -eq 0 ]; then
+              okB=$((okB+1))
+            else
+              badB=$((badB+1))
+              echo "BERKAS: $f" >> surveyB.txt
+              echo "$out" | grep "error:" | sed "s#$RUNNER_TEMP/##" | cut -c1-200 | head -4 | sed 's/^/    /' >> surveyB.txt
+              echo "$out" | grep "error:" >> errsB.txt
+            fi
+          done < <(grep -rl 'MW2_USE_SDL' runtime --include='*.cpp' | grep -v '^runtime/android/' | sort)
+
+          {
+            echo "## Hasil survei iOS (v6)"
+            echo "### Putaran 1 (tanpa SDL)"
+            echo "Lolos: $ok | Gagal: $bad | Dilewati: $skipped | Deklarasi sub_ otomatis: $NSUB"
+            echo '~~~'
+            sed -E 's/^.*error: //' errs.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-200
+            echo '~~~'
+            echo '~~~'
+            head -60 survey.txt
+            echo '~~~'
+
+            echo "### Putaran 2 (dengan MW2_USE_SDL dan header SDL3)"
+            echo "Lolos: $okB | Gagal: $badB"
+            echo '~~~'
+            sed -E 's/^.*error: //' errsB.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-200
+            echo '~~~'
+            echo '~~~'
+            head -60 surveyB.txt
+            echo '~~~'
+
+            echo "### API khusus Linux/Android di runtime"
+            echo '~~~'
+            grep -rnE '/proc/|prctl|memfd_create|mremap|epoll|eventfd|sched_setaffinity|pthread_setaffinity|<linux/|sys/prctl|__NR_|syscall\(|MAP_FIXED_NOREPLACE|MAP_NORESERVE|__ANDROID__|<jni.h>' runtime --include='*.cpp' --include='*.h' | grep -v '^runtime/android/' | cut -c1-150 | head -50
+            echo '~~~'
+
+            echo "### Berkas dengan cabang MW2_ANDROID (jumlah baris)"
+            echo '~~~'
+            grep -rc 'MW2_ANDROID' runtime --include='*.cpp' --include='*.h' | grep -v ':0$' | grep -v '^runtime/android/' | sort -t: -k2 -nr | head -15
+            echo '~~~'
+
+            echo "### CMakeLists.txt: pilihan platform"
+            echo '~~~'
+            grep -nE 'MW2_USE_SDL|MW2_ANDROID|MW2_BASELINE_CPU|APPLE|IOS|ANDROID' CMakeLists.txt | head -40 | cut -c1-170
+            echo '~~~'
+
+            echo "### Isi folder ios/ dan cmake/"
+            echo '~~~'
+            ls ios cmake 2>&1 | head -30
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat survey.txt surveyB.txt

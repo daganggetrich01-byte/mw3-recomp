@@ -12,7 +12,7 @@ jobs:
       - name: Terapkan patch fase 1
         shell: bash
         run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
-      - name: Survei kompilasi seluruh runtime (v5)
+      - name: Survei kompilasi seluruh runtime (v6)
         shell: bash
         run: |
           set +e
@@ -44,6 +44,14 @@ jobs:
             SINC="$RUNNER_TEMP/simde/simde"
           fi
 
+          SDLH=$(find . -path '*/SDL3/SDL.h' -not -path './.git/*' | head -1)
+          if [ -n "$SDLH" ]; then
+            SDLINC=$(dirname "$(dirname "$SDLH")")
+          else
+            git clone --depth 1 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl" > /dev/null 2>&1
+            SDLINC="$RUNNER_TEMP/sdl/include"
+          fi
+
           cat > "$STUBS/ppc_config.h" <<'EOF'
           #pragma once
           #define PPC_CONFIG_H_INCLUDED
@@ -52,37 +60,32 @@ jobs:
           #define PPC_CODE_BASE 0x82000000ull
           #define PPC_CODE_SIZE 0x100000ull
           EOF
-          cat > "$STUBS/ppc_recomp_shared.h" <<'EOF'
-          #pragma once
-          #include <stdint.h>
-          #include "ppc_config.h"
-          #include <ppc_context.h>
-          EOF
 
-          FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=30 -w -I"$STUBS" -I"$PPC_DIR" -I"$VINC" -I"$SINC" -Iruntime -DMW2_XEX_SHA256_SP='"0"' -DMW2_BASELINE_CPU -DSIMDE_ENABLE_NATIVE_ALIASES)
+          {
+            echo '#pragma once'
+            echo '#include <stdint.h>'
+            echo '#include "ppc_config.h"'
+            echo '#include <ppc_context.h>'
+            echo 'inline uint64_t PPC_QueryTimebase() { return 0; }'
+            grep -rhoE 'sub_[0-9A-Fa-f]{8}' runtime --include='*.cpp' --include='*.h' | sort -u | while read -r s; do
+              echo "void $s(PPCContext& ctx, uint8_t* base);"
+            done
+          } > "$STUBS/ppc_recomp_shared.h"
+          NSUB=$(grep -c '^void sub_' "$STUBS/ppc_recomp_shared.h")
+
+          FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=30 -w -I"$STUBS" -include "$STUBS/ppc_config.h" -I"$PPC_DIR" -I"$VINC" -I"$SINC" -Iruntime -DMW2_XEX_SHA256_SP='"0"' -DMW2_BASELINE_CPU -DSIMDE_ENABLE_NATIVE_ALIASES)
           for d in third_party/*/include third_party/*; do
             if [ -d "$d" ]; then FLAGS+=(-I"$d"); fi
           done
-
-          cat > "$RUNNER_TEMP/probe.cpp" <<'EOF'
-          #include <ppc_recomp_shared.h>
-          PPCContext* probe_ctx = nullptr;
-          PPCFunc* probe_fn = nullptr;
-          EOF
-          xcrun clang++ "${FLAGS[@]}" "$RUNNER_TEMP/probe.cpp" > probe.txt 2>&1
-          if [ $? -eq 0 ]; then
-            PROBE="PPCContext dan PPCFunc terdefinisi: YA"
-          else
-            PROBE="PPCContext dan PPCFunc terdefinisi: TIDAK"
-          fi
+          FLAGS_B=("${FLAGS[@]}" -DMW2_USE_SDL -I"$SDLINC")
 
           SKIP="runtime/gpu/vulkan/shader_build.cpp runtime/apu/xma.cpp runtime/online/demonware.cpp runtime/online/server.cpp runtime/online/steam.cpp"
+
           ok=0
           bad=0
           skipped=0
           : > survey.txt
           : > errs.txt
-          : > failed.txt
           while IFS= read -r f; do
             case " $SKIP " in
               *" $f "*) skipped=$((skipped+1)); continue ;;
@@ -92,48 +95,69 @@ jobs:
               ok=$((ok+1))
             else
               bad=$((bad+1))
-              echo "$f" >> failed.txt
               echo "BERKAS: $f" >> survey.txt
               echo "$out" | grep "error:" | sed "s#$RUNNER_TEMP/##" | cut -c1-200 | head -4 | sed 's/^/    /' >> survey.txt
               echo "$out" | grep "error:" >> errs.txt
             fi
           done < <(find runtime -name '*.cpp' -not -path 'runtime/android/*' | sort)
 
-          {
-            echo "## Hasil survei iOS (v5)"
-            echo "Lolos: $ok | Gagal: $bad | Dilewati: $skipped"
-            echo "### Uji header PPC"
-            echo '~~~'
-            echo "$PROBE"
-            echo "ppc_context.h dari: $PPC_H"
-            head -8 probe.txt | cut -c1-200
-            echo '~~~'
-
-            echo "### Jenis error (terbanyak)"
-            echo '~~~'
-            sed -E 's/^.*error: //' errs.txt | sort | uniq -c | sort -rn | head -20 | cut -c1-200
-            echo '~~~'
-
-            echo "### Berkas gagal"
-            echo '~~~'
-            head -150 survey.txt
-            echo '~~~'
-
-            F1=$(head -1 failed.txt)
-            if [ -n "$F1" ]; then
-              echo "### Error pertama: $F1"
-              echo '~~~'
-              xcrun clang++ "${FLAGS[@]}" "$F1" 2>&1 | sed "s#$RUNNER_TEMP/##" | grep -A3 'error:' | head -20 | cut -c1-200
-              echo '~~~'
+          okB=0
+          badB=0
+          : > surveyB.txt
+          : > errsB.txt
+          while IFS= read -r f; do
+            case " $SKIP " in
+              *" $f "*) continue ;;
+            esac
+            out=$(xcrun clang++ "${FLAGS_B[@]}" "$f" 2>&1)
+            if [ $? -eq 0 ]; then
+              okB=$((okB+1))
+            else
+              badB=$((badB+1))
+              echo "BERKAS: $f" >> surveyB.txt
+              echo "$out" | grep "error:" | sed "s#$RUNNER_TEMP/##" | cut -c1-200 | head -4 | sed 's/^/    /' >> surveyB.txt
+              echo "$out" | grep "error:" >> errsB.txt
             fi
+          done < <(grep -rl 'MW2_USE_SDL' runtime --include='*.cpp' | grep -v '^runtime/android/' | sort)
 
-            echo "### Berkas PPC dan stub di repo"
+          {
+            echo "## Hasil survei iOS (v6)"
+            echo "### Putaran 1 (tanpa SDL)"
+            echo "Lolos: $ok | Gagal: $bad | Dilewati: $skipped | Deklarasi sub_ otomatis: $NSUB"
             echo '~~~'
-            find . \( -iname '*ppc*' -o -path '*/tests/stubs/*' \) -not -path './.git/*' | head -25
+            sed -E 's/^.*error: //' errs.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-200
             echo '~~~'
-            echo "### Isi tests/stubs/ppc_recomp_shared.h"
             echo '~~~'
-            sed -n 1,60p tests/stubs/ppc_recomp_shared.h 2>/dev/null | cut -c1-160
+            head -60 survey.txt
+            echo '~~~'
+
+            echo "### Putaran 2 (dengan MW2_USE_SDL dan header SDL3)"
+            echo "Lolos: $okB | Gagal: $badB"
+            echo '~~~'
+            sed -E 's/^.*error: //' errsB.txt | sort | uniq -c | sort -rn | head -12 | cut -c1-200
+            echo '~~~'
+            echo '~~~'
+            head -60 surveyB.txt
+            echo '~~~'
+
+            echo "### API khusus Linux/Android di runtime"
+            echo '~~~'
+            grep -rnE '/proc/|prctl|memfd_create|mremap|epoll|eventfd|sched_setaffinity|pthread_setaffinity|<linux/|sys/prctl|__NR_|syscall\(|MAP_FIXED_NOREPLACE|MAP_NORESERVE|__ANDROID__|<jni.h>' runtime --include='*.cpp' --include='*.h' | grep -v '^runtime/android/' | cut -c1-150 | head -50
+            echo '~~~'
+
+            echo "### Berkas dengan cabang MW2_ANDROID (jumlah baris)"
+            echo '~~~'
+            grep -rc 'MW2_ANDROID' runtime --include='*.cpp' --include='*.h' | grep -v ':0$' | grep -v '^runtime/android/' | sort -t: -k2 -nr | head -15
+            echo '~~~'
+
+            echo "### CMakeLists.txt: pilihan platform"
+            echo '~~~'
+            grep -nE 'MW2_USE_SDL|MW2_ANDROID|MW2_BASELINE_CPU|APPLE|IOS|ANDROID' CMakeLists.txt | head -40 | cut -c1-170
+            echo '~~~'
+
+            echo "### Isi folder ios/ dan cmake/"
+            echo '~~~'
+            ls ios cmake 2>&1 | head -30
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
-          cat survey.txt
+          cat survey.txt surveyB.txt

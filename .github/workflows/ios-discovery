@@ -1,1 +1,127 @@
+name: ios-discovery
+on:
+  workflow_dispatch:
 
+jobs:
+  docs:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Terapkan patch fase 1
+        shell: bash
+        run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
+      - name: Kumpulkan informasi (v10)
+        shell: bash
+        run: |
+          set +e
+          OUT="$GITHUB_STEP_SUMMARY"
+          sec() { { echo "### $1"; echo '~~~'; } >> "$OUT"; }
+          end() { echo '~~~' >> "$OUT"; }
+          echo "## Penemuan build iOS (v10)" >> "$OUT"
+
+          sec "A. Jumlah GUEST_HOOK"
+          {
+            echo "Total: $(grep -rho 'GUEST_HOOK(' runtime --include='*.cpp' | wc -l)"
+            grep -rc 'GUEST_HOOK(' runtime --include='*.cpp' | grep -v ':0$' | sort -t: -k2 -nr | head -25
+          } >> "$OUT"
+          end
+
+          sec "B. title.h: makro hook (baris 2575-2625)"
+          sed -n 2575,2625p runtime/title.h | cut -c1-190 >> "$OUT"
+          end
+
+          sec "C. runtime/android/game_library.cpp (baris 70-170)"
+          sed -n 70,170p runtime/android/game_library.cpp | cut -c1-170 >> "$OUT"
+          end
+
+          sec "D. ios/build-ipa.sh (70 baris pertama)"
+          sed -n 1,70p ios/build-ipa.sh | cut -c1-170 >> "$OUT"
+          end
+
+          sec "E. RECOMPILE_ONLY di build.sh"
+          grep -n 'RECOMPILE_ONLY' build.sh | head -8 | cut -c1-170 >> "$OUT"
+          end
+
+  weakbind2:
+    runs-on: macos-15-intel
+    steps:
+      - name: Uji lanjutan penggantian fungsi di Mach-O
+        shell: bash
+        run: |
+          set +e
+          OUT="$GITHUB_STEP_SUMMARY"
+          W="$RUNNER_TEMP/wb2"
+          mkdir -p "$W"
+          cd "$W"
+          cat > game.c <<'EOF'
+          __attribute__((weak)) int sub_A(void) { return 1; }
+          __attribute__((weak)) int sub_B(void) { return 2; }
+          int call_A_direct(void) { return sub_A(); }
+          int call_B_direct(void) { return sub_B(); }
+          int (*table[2])(void) = { sub_A, sub_B };
+          int call_A_table(void) { return table[0](); }
+          EOF
+          cat > game_undef.c <<'EOF'
+          extern int sub_A(void);
+          __attribute__((weak)) int sub_B(void) { return 2; }
+          int call_A_direct(void) { return sub_A(); }
+          int call_B_direct(void) { return sub_B(); }
+          int (*table[2])(void) = { sub_A, sub_B };
+          int call_A_table(void) { return table[0](); }
+          EOF
+          cat > main_dl.c <<'EOF'
+          #include <dlfcn.h>
+          #include <stdio.h>
+          int sub_A(void) { return 100; }
+          int main(void)
+          {
+              void* h = dlopen("./libgame.dylib", RTLD_NOW | RTLD_LOCAL);
+              if (!h) { printf("dlopen gagal: %s\n", dlerror()); return 2; }
+              int (*a)(void) = (int (*)(void))dlsym(h, "call_A_direct");
+              int (*b)(void) = (int (*)(void))dlsym(h, "call_B_direct");
+              int (*t)(void) = (int (*)(void))dlsym(h, "call_A_table");
+              printf("call_A_direct=%d call_B_direct=%d call_A_table=%d\n", a(), b(), t());
+              return 0;
+          }
+          EOF
+          cat > main_static.c <<'EOF'
+          #include <stdio.h>
+          extern int call_A_direct(void);
+          extern int call_B_direct(void);
+          extern int call_A_table(void);
+          int sub_A(void) { return 100; }
+          int main(void)
+          {
+              printf("call_A_direct=%d call_B_direct=%d call_A_table=%d\n", call_A_direct(), call_B_direct(), call_A_table());
+              return 0;
+          }
+          EOF
+          {
+            echo "## Uji lanjutan Mach-O (v10)"
+            echo "Hasil yang diharapkan jika berhasil: call_A_direct=100 call_B_direct=2 call_A_table=100"
+          } >> "$OUT"
+
+          report() { { echo "### $1"; echo '~~~'; echo "$2"; echo '~~~'; } >> "$OUT"; }
+
+          # Varian 4: flat namespace di executable dan dylib
+          rm -f libgame.dylib main
+          LOG=$(clang -dynamiclib -o libgame.dylib game.c -Wl,-flat_namespace 2>&1; clang -o main main_dl.c -Wl,-flat_namespace -Wl,-export_dynamic 2>&1; ./main 2>&1)
+          report "Varian 4: flat_namespace di executable dan dylib" "$LOG"
+
+          # Varian 5: sub_A dibiarkan undefined, dicari saat load
+          rm -f libgame.dylib main
+          LOG=$(clang -dynamiclib -o libgame.dylib game_undef.c -Wl,-undefined,dynamic_lookup 2>&1; clang -o main main_dl.c -Wl,-export_dynamic 2>&1; ./main 2>&1)
+          report "Varian 5: sub_A undefined di dylib (dynamic_lookup)" "$LOG"
+
+          # Varian 6: link statis
+          rm -f game.o main
+          LOG=$(clang -c game.c -o game.o 2>&1; clang -o main main_static.c game.o 2>&1; ./main 2>&1)
+          report "Varian 6: link statis (game.o digabung ke executable)" "$LOG"
+
+          # Pemeriksaan link untuk iOS arm64 (tidak dijalankan)
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          rm -f ios.dylib
+          LOG=$(xcrun clang -target arm64-apple-ios16.0 -isysroot "$SDK" -dynamiclib -o ios.dylib game_undef.c -Wl,-undefined,dynamic_lookup 2>&1 && echo "link iOS dengan dynamic_lookup: berhasil")
+          report "Varian 5 untuk target iOS (hanya dibangun, tidak dijalankan)" "$LOG"

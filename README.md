@@ -22,7 +22,8 @@ audio, controllers).
 
 Other games: [Modern Warfare 2](https://github.com/yassinsolim/mw2-recomp) ·
 [Call of Duty 4](https://github.com/yassinsolim/cod4-recomp) ·
-[Advanced Warfare](https://github.com/yassinsolim/aw-recomp)
+[Advanced Warfare](https://github.com/yassinsolim/aw-recomp) ·
+[Black Ops III](https://github.com/yassinsolim/bo3-recomp)
 
 **Supported devices** (tested = run by the project on every release; nothing else is):
 

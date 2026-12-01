@@ -14,7 +14,7 @@ streamed: the console's code is translated ahead of time by
 [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) and compiled for your
 device, with a small runtime standing in for the console (Vulkan graphics,
 audio, controllers). It is a first release and little played: **read
-[Known issues](#known-issues) before you start**.
+[Known limits](#known-limits) before you start**.
 
 > **Unofficial fan project.** Not affiliated with or endorsed by Activision,
 > Infinity Ward or Microsoft. This repository contains no game data, no
@@ -130,7 +130,7 @@ and attach that file.
   Tested: AYN Thor (Snapdragon 8 Gen 2) and Retroid Pocket Flip 2
   (Snapdragon 865). On the project's own Mali phone (a Skyth K56, Mali-G57
   MC1) it sets up and builds, but plays at only about 22 to 25 FPS and
-  draws black patches in Ghost Stories (Known issues); Mali-G52, G72, G76
+  draws black patches in Ghost Stories (Known limits); Mali-G52, G72, G76
   and older are not supported.
 - **Languages.** The app follows the phone's language (fourteen languages);
   the game was run in English only.
@@ -154,20 +154,28 @@ app, set up and built the game itself: title screen 60 FPS, Ghost Stories
 22.3 over 147 s (17.2), Extinction 25.4 over 174 s (17.3), black patches
 in Ghost Stories. Squads was not run on it.
 
+The release gate of v0.1.0, also 1 December: the release-signed app set up
+from the two disc images and built the game on the phone (Thor 6 min 12 s,
+Flip 2 10 min 37 s), then played from that build. Thor: Ghost Stories 118.8
+over 241 s (102.7), Team Deathmatch on Prison Break with six bots 118.1
+over 120 s (104.6), Extinction 118.8 over 120 s (109.7). Flip 2: Ghost
+Stories 59.9 over 181 s (49.6), the same match 59.7 over 181 s (47.8),
+Squads' Safeguard 60.0 over 60 s (59.5).
+
 ## What works
 
 | | | Seen |
 |---|---|---|
-| Setup from the two disc images | ⚠️ | Thor: both images in one folder, one tap takes both, played from the images with nothing copied. The game code in these tests was built on a PC: see Known issues |
+| Setup from the two disc images | ✅ | Thor and Flip 2: both images in one folder, one tap takes both, the game built on the phone (Thor 6 min 12 s, Flip 2 10 min 37 s), played from the images with nothing copied. The K56 too, in 27 min 33 s |
 | Campaign: the menus, New Game, Ghost Stories | ✅ | Thor and Flip 2: the loading movie out of the install disc's package, the opening played, a checkpoint written; Resume Game loads it (Thor) |
 | Multiplayer with bots (the game's own, from **BOTS**) | ✅ | Thor and Flip 2: Team Deathmatch on Prison Break, three bots a side, the bots score |
 | Extinction (from **EXTINCTION, SQUADS**) | ✅ | Thor and Flip 2: Point of Contact alone, the drill planted and the hive drilled, the aliens fought to the match's end. The first hive destroyed on the Flip 2 the day before and on PC |
-| Squads | ⚠️ | Flip 2 and PC: Safeguard starts and plays; see Known issues |
+| Squads | ⚠️ | Flip 2 and PC: Safeguard starts and plays; see Known limits |
 | Online (Find Match, Private Match) | ⚠️ | PC only, through the project's relay: two copies met in a public and in a private Team Deathmatch. Not tried between phones |
 | Everything unlocked | ✅ | PC: weapons, attachments, perks and the ten squad members read as unlocked with 0 Squad Points; nothing is written to your profile, and turning the switch off brings the prices back |
 | Field of view, looking by touch | ✅ | Thor: both in a match and in Ghost Stories |
 
-## Known issues
+## Known limits
 
 This is a first release. What is **not** right, or has not been shown:
 
@@ -182,12 +190,6 @@ This is a first release. What is **not** right, or has not been shown:
   Points; a match as one of them was not played.
 - **No level was played from start to finish.** Only the first level's
   opening was played; most of the eighteen were never opened.
-- **The app's own build of the game on the device was run on one phone
-  only, the K56 (Mali, below).** Every test on the Thor and Flip 2 above
-  installed game code built on a PC from the same discs (`setup\setup.cmd
-  -Game ghosts`). On the K56 the app built it from both discs by itself and
-  the game ran from that build. If the build fails for you, **Share log**
-  and build on a PC meanwhile.
 - **Extinction beyond the first hive was not played**, and only alone.
 - **Sound was never judged by ear**: the mixer runs and drops nothing, and
   that is all that was measured.

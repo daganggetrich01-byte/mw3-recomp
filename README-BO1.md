@@ -37,7 +37,8 @@ Other games: [Modern Warfare 3](https://github.com/yassinsolim/mw3-recomp)
 | AYN Thor (120 Hz) | Snapdragon 8 Gen 2, Adreno 740 | 13 | **yes** | 107 to 118 |
 | Retroid Pocket Flip 2 (60 Hz) | Snapdragon 865, Adreno 650 | 13 | **yes** | 57 to 60 |
 | Any other Snapdragon | Adreno 6xx, 7xx, 8xx | 10 or later | no | none measured |
-| Mali, Xclipse, PowerVR | not measured with this game yet; Mali-G52, G72, G76 and older not supported | 10 or later | no | none measured |
+| Skyth K56 (60 Hz) | Unisoc T620, Mali-G57 MC1 | 14 | **yes, slow** | 10 in Operation 40, 16 in Kino der Toten |
+| Other Mali, Xclipse, PowerVR | not measured with this game; Mali-G52, G72, G76 and older not supported | 10 or later | no | none measured |
 
 ## Quick start
 
@@ -106,9 +107,9 @@ and attach that file.
   rather than built wrong.
 - **An Android 10 or newer device with a Snapdragon 865 or better**, 8 GB of
   RAM recommended. Tested: AYN Thor (Snapdragon 8 Gen 2) and Retroid Pocket
-  Flip 2 (Snapdragon 865). Mali has not been measured with this game yet,
-  not even on the project's own Mali phone (a Skyth K56, Mali-G57 MC1);
-  Mali-G52, G72, G76 and older are refused at start-up.
+  Flip 2 (Snapdragon 865). On the project's own Mali phone (a Skyth K56,
+  Mali-G57 MC1) it sets up and builds, but plays at only about 10 to 16 FPS
+  (Known limits); Mali-G52, G72, G76 and older are refused at start-up.
 - **The `.iso` stays on the device or its SD card**: the game plays straight
   from it and copies nothing but its two executables.
 - **Languages.** The app follows the phone's language (fourteen languages);
@@ -121,7 +122,8 @@ and attach that file.
 | Retroid Pocket Flip 2 (Snapdragon 865, Adreno 650, 60 Hz) | **yes** | With sound, the project's recorded checks: Kino der Toten 59.8 FPS over 113 s, Operation 40 56.7 over 124 s (slowest two seconds 42.1), Nuketown with six bots 59.3 over 185 s. Dead Ops Arcade 59.6 over 60 s in the release app. U.S.D.D. to its end 58.6 over 480 s (36.7) |
 | AYN Thor (Snapdragon 8 Gen 2, Adreno 740, 120 Hz) | **yes** | With sound, the recorded checks: Kino der Toten 115.9 FPS over 113 s (slowest two seconds 103.9), Operation 40 106.9 over 124 s (75.3), Nuketown with six bots 114.2 over 188 s (75.7). In the release app "Five" 116.3 over 60 s (73.4) and Dead Ops Arcade 118.1 over 60 s (103.7) |
 | Any other Snapdragon (Adreno 6xx, 7xx, 8xx) | no | Unknown |
-| Mali, Xclipse, PowerVR | no | Not measured with this game yet, the project's own Skyth K56 (Mali-G57 MC1) included |
+| Skyth K56 (Mali-G57 MC1, 60 Hz) | **yes, slow** | Not smooth, graphics-chip bound: Operation 40 9.8 FPS over 124 s (slowest two seconds 4.8), Kino der Toten 15.6 over 112 s (6.8), the title screen 7.2. Set-up and the 17 min 0 s on-device build worked |
+| Other Mali, Xclipse, PowerVR | no | Not measured with this game; Mali-G52, G72, G76 and older are not supported |
 
 ## What works
 
@@ -180,8 +182,28 @@ This is a first release. What has **not** been shown:
   With no network, Xbox LIVE's entries say why they cannot go online
   ([docs/multiplayer.md](docs/multiplayer.md#black-ops-online-29-november-2026)).
 - **No performance reports** from this game yet, opt-in or otherwise.
-- **Only two devices have run it.** Anything that is not a Snapdragon with an
-  Adreno GPU may not start at all.
+- **Mali: it runs, but at about 10 to 16 FPS.** On the one Mali phone tested,
+  a Skyth K56 (Unisoc T620, Mali-G57 MC1, 60 Hz, Android 14, the phone's own
+  driver, whose self-test passed), the release-signed v0.1.1 app found the
+  disc in Downloads by itself, checked it and built the game in 17 min 0 s,
+  longer than the app's "3 to 15 minutes" (239 files, eight compilers, 3.0 GB of memory free at the least; the build
+  tools were installed by adb, the app's own download of them was not tried).
+  The Automatic preset drew the scene at 70% of the screen and the game was
+  held to 30 FPS, which the phone did not reach. The title screen ran at 7.2
+  FPS over 60 s on the first start (the graphics chip took 116 ms a frame,
+  shaders 81% compiled). Operation 40 ran at 9.8 FPS over 124 s of play (the
+  slowest two seconds 4.8, the slowest hundredth of frames 2.7; the graphics
+  chip 90 ms a frame) and Kino der Toten at 15.6 FPS over 112 s (6.8 and
+  4.7; 58 ms a frame). Every run was held back by the graphics chip, not
+  the processor. This is not playable smoothly. The pictures were drawn
+  right: the bar's cutscene, the HUD, the dark corridor and street, Kino's
+  dark rooms with a zombie. The automatic check flagged both runs for
+  pacing, and the Zombies run for single-frame patches (at 94.0 s) and a
+  few flat regions (at 147.9 s) in the fight; their cause was not found, and
+  how dark Kino's rooms should be was not compared with another device.
+  Multiplayer, the other presets and a longer session were not tried on it.
+- **Only three devices have run it.** Anything that is not a Snapdragon with
+  an Adreno GPU, or the one Mali above, may not start at all.
 
 What has been checked and what is open, in detail:
 [docs/BO1-BRINGUP.md](docs/BO1-BRINGUP.md).

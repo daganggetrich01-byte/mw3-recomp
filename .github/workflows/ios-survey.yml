@@ -12,64 +12,47 @@ jobs:
       - name: Terapkan patch fase 1
         shell: bash
         run: git apply --3way --whitespace=nowarn ios/phase1-modified.patch
-      - name: Kumpulkan informasi (v9)
+      - name: Kumpulkan informasi (v10)
         shell: bash
         run: |
           set +e
           OUT="$GITHUB_STEP_SUMMARY"
           sec() { { echo "### $1"; echo '~~~'; } >> "$OUT"; }
           end() { echo '~~~' >> "$OUT"; }
-          echo "## Penemuan build iOS (v9)" >> "$OUT"
+          echo "## Penemuan build iOS (v10)" >> "$OUT"
 
-          sec "A. docs/BUILD-WITHOUT-PC.md (90 baris pertama)"
-          sed -n 1,90p docs/BUILD-WITHOUT-PC.md 2>/dev/null | fold -s -w 180 >> "$OUT"
-          end
-
-          sec "B. Folder ios/ dan README-IOS.md"
+          sec "A. Jumlah GUEST_HOOK"
           {
-            ls ios
-            echo "-----"
-            sed -n 1,70p ios/README-IOS.md 2>/dev/null | fold -s -w 180
+            echo "Total: $(grep -rho 'GUEST_HOOK(' runtime --include='*.cpp' | wc -l)"
+            grep -rc 'GUEST_HOOK(' runtime --include='*.cpp' | grep -v ':0$' | sort -t: -k2 -nr | head -25
           } >> "$OUT"
           end
 
-          sec "C. CMakeLists.txt: logika MW2_SPLIT (baris 285-312 dan 365-450)"
-          {
-            sed -n 285,312p CMakeLists.txt
-            echo "-----"
-            sed -n 365,450p CMakeLists.txt
-          } | cut -c1-170 >> "$OUT"
+          sec "B. title.h: makro hook (baris 2575-2625)"
+          sed -n 2575,2625p runtime/title.h | cut -c1-190 >> "$OUT"
           end
 
-          sec "D. config/abi"
-          {
-            ls config/abi 2>/dev/null
-            echo "-----"
-            ls config/abi/* 2>/dev/null | head -20
-          } >> "$OUT"
+          sec "C. runtime/android/game_library.cpp (baris 70-170)"
+          sed -n 70,170p runtime/android/game_library.cpp | cut -c1-170 >> "$OUT"
           end
 
-          sec "E. Antarmuka pemuat library game (game_library.h)"
-          {
-            find runtime -name 'game_library.h' | head -3
-            echo "-----"
-            sed -n 1,60p "$(find runtime -name 'game_library.h' | head -1)" 2>/dev/null | cut -c1-170
-          } >> "$OUT"
+          sec "D. ios/build-ipa.sh (70 baris pertama)"
+          sed -n 1,70p ios/build-ipa.sh | cut -c1-170 >> "$OUT"
           end
 
-          sec "F. title.h: makro GUEST_FUNC, GUEST_ORIGINAL, MW2_SPLIT"
-          grep -nE 'define +GUEST_FUNC|define +GUEST_ORIGINAL|define +GUEST_HOOK|MW2_SPLIT' runtime/title.h | head -20 | cut -c1-200 >> "$OUT"
+          sec "E. RECOMPILE_ONLY di build.sh"
+          grep -n 'RECOMPILE_ONLY' build.sh | head -8 | cut -c1-170 >> "$OUT"
           end
 
-  weakbind:
+  weakbind2:
     runs-on: macos-15-intel
     steps:
-      - name: Uji penggantian fungsi weak di Mach-O
+      - name: Uji lanjutan penggantian fungsi di Mach-O
         shell: bash
         run: |
           set +e
           OUT="$GITHUB_STEP_SUMMARY"
-          W="$RUNNER_TEMP/wb"
+          W="$RUNNER_TEMP/wb2"
           mkdir -p "$W"
           cd "$W"
           cat > game.c <<'EOF'
@@ -80,7 +63,15 @@ jobs:
           int (*table[2])(void) = { sub_A, sub_B };
           int call_A_table(void) { return table[0](); }
           EOF
-          cat > main.c <<'EOF'
+          cat > game_undef.c <<'EOF'
+          extern int sub_A(void);
+          __attribute__((weak)) int sub_B(void) { return 2; }
+          int call_A_direct(void) { return sub_A(); }
+          int call_B_direct(void) { return sub_B(); }
+          int (*table[2])(void) = { sub_A, sub_B };
+          int call_A_table(void) { return table[0](); }
+          EOF
+          cat > main_dl.c <<'EOF'
           #include <dlfcn.h>
           #include <stdio.h>
           int sub_A(void) { return 100; }
@@ -95,61 +86,42 @@ jobs:
               return 0;
           }
           EOF
+          cat > main_static.c <<'EOF'
+          #include <stdio.h>
+          extern int call_A_direct(void);
+          extern int call_B_direct(void);
+          extern int call_A_table(void);
+          int sub_A(void) { return 100; }
+          int main(void)
           {
-            echo "## Uji penggantian fungsi weak di Mach-O (v9)"
-            echo "Jika mekanisme berhasil: call_A_direct=100 call_B_direct=2 call_A_table=100"
-          } >> "$OUT"
-          run_variant() {
-            name="$1"; dylibflags="$2"; exeflags="$3"
-            rm -f libgame.dylib main
-            clang -dynamiclib -o libgame.dylib game.c $dylibflags > b1.txt 2>&1
-            clang -o main main.c $exeflags >> b1.txt 2>&1
-            res=$(./main 2>&1)
-            { echo "### Varian: $name"; echo '~~~'; echo "$res"; head -5 b1.txt; echo '~~~'; } >> "$OUT"
+              printf("call_A_direct=%d call_B_direct=%d call_A_table=%d\n", call_A_direct(), call_B_direct(), call_A_table());
+              return 0;
           }
-          run_variant "biasa" "" ""
-          run_variant "exe mengekspor simbol (-export_dynamic)" "" "-Wl,-export_dynamic"
-          run_variant "export_dynamic + dylib flat_namespace" "-Wl,-flat_namespace" "-Wl,-export_dynamic"
-
-  ffmpeg:
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-      - name: Uji build FFmpeg untuk iOS (v9)
-        shell: bash
-        run: |
-          set +e
-          OUT="$GITHUB_STEP_SUMMARY"
-          W="$RUNNER_TEMP/ffw"
-          mkdir -p "$W"
-          cat > "$W/CMakeLists.txt" <<EOF
-          cmake_minimum_required(VERSION 3.20)
-          project(ffwrap C CXX)
-          add_subdirectory("$GITHUB_WORKSPACE/third_party/ffmpeg-xenia" ffmpeg_xma)
           EOF
-          cmake -S "$W" -B "$W/b" \
-            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY > cfg.txt 2>&1
-          CFG=$?
           {
-            echo "## Uji FFmpeg untuk iOS (v9)"
-            echo "Konfigurasi: kode keluar $CFG"
-            echo '~~~'
-            tail -20 cfg.txt | cut -c1-200
-            echo '~~~'
+            echo "## Uji lanjutan Mach-O (v10)"
+            echo "Hasil yang diharapkan jika berhasil: call_A_direct=100 call_B_direct=2 call_A_table=100"
           } >> "$OUT"
-          if [ $CFG -eq 0 ]; then
-            cmake --build "$W/b" --parallel 4 -- -k > build.txt 2>&1
-            BLD=$?
-            {
-              echo "Build: kode keluar $BLD | Baris error: $(grep -c 'error:' build.txt)"
-              echo '~~~'
-              grep -m12 'error:' build.txt | cut -c1-220
-              echo '---'
-              tail -6 build.txt | cut -c1-200
-              echo '~~~'
-            } >> "$OUT"
-          fi
+
+          report() { { echo "### $1"; echo '~~~'; echo "$2"; echo '~~~'; } >> "$OUT"; }
+
+          # Varian 4: flat namespace di executable dan dylib
+          rm -f libgame.dylib main
+          LOG=$(clang -dynamiclib -o libgame.dylib game.c -Wl,-flat_namespace 2>&1; clang -o main main_dl.c -Wl,-flat_namespace -Wl,-export_dynamic 2>&1; ./main 2>&1)
+          report "Varian 4: flat_namespace di executable dan dylib" "$LOG"
+
+          # Varian 5: sub_A dibiarkan undefined, dicari saat load
+          rm -f libgame.dylib main
+          LOG=$(clang -dynamiclib -o libgame.dylib game_undef.c -Wl,-undefined,dynamic_lookup 2>&1; clang -o main main_dl.c -Wl,-export_dynamic 2>&1; ./main 2>&1)
+          report "Varian 5: sub_A undefined di dylib (dynamic_lookup)" "$LOG"
+
+          # Varian 6: link statis
+          rm -f game.o main
+          LOG=$(clang -c game.c -o game.o 2>&1; clang -o main main_static.c game.o 2>&1; ./main 2>&1)
+          report "Varian 6: link statis (game.o digabung ke executable)" "$LOG"
+
+          # Pemeriksaan link untuk iOS arm64 (tidak dijalankan)
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          rm -f ios.dylib
+          LOG=$(xcrun clang -target arm64-apple-ios16.0 -isysroot "$SDK" -dynamiclib -o ios.dylib game_undef.c -Wl,-undefined,dynamic_lookup 2>&1 && echo "link iOS dengan dynamic_lookup: berhasil")
+          report "Varian 5 untuk target iOS (hanya dibangun, tidak dijalankan)" "$LOG"

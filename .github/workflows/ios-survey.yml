@@ -3,49 +3,46 @@ on:
   workflow_dispatch:
 
 jobs:
-  macros:
+  alias:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
-      - name: Cetak definisi macro PPC
+      - name: Uji atribut alias dan lihat entitlement
         shell: bash
         run: |
           set +e
           OUT="$GITHUB_STEP_SUMMARY"
-          git clone --depth 1 https://github.com/hedge-dev/XenonRecomp.git "$RUNNER_TEMP/xr" > /dev/null 2>&1
-          H=$(find "$RUNNER_TEMP/xr" -name ppc_context.h | head -1)
-          {
-            echo "## Definisi macro PPC"
-            echo '~~~'
-            grep -nE 'define +PPC_(WEAK_)?FUNC|define +PPC_FUNC_IMPL|define +PPC_EXTERN' "$H" | cut -c1-200
-            echo "-----"
-            grep -rnE 'PPC_WEAK_FUNC|PPC_FUNC_IMPL' "$RUNNER_TEMP/xr/XenonRecomp" --include='*.cpp' | head -10 | cut -c1-200
-            echo "-----"
-            grep -nE 'weak|WEAK' patches/xenonrecomp-mw2.patch | head -10 | cut -c1-200
-            echo '~~~'
-          } >> "$OUT"
+          W="$RUNNER_TEMP/al"
+          mkdir -p "$W"
+          cd "$W"
+          cat > a.cpp <<'EOF'
+          extern "C" void imp(void) {}
+          extern "C" __attribute__((alias("imp"))) void wk(void);
+          EOF
+          cat > b.cpp <<'EOF'
+          extern "C" void imp(void) {}
+          extern "C" __attribute__((weak, alias("imp"))) void wk(void);
+          EOF
+          echo "## Uji atribut alias untuk iOS (v11)" >> "$OUT"
+          for f in a b; do
+            R=$(xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=16.0 -c $f.cpp -o $f.o 2>&1)
+            C=$?
+            { echo "### Berkas $f.cpp: kode keluar $C"; echo '~~~'; echo "$R" | head -6 | cut -c1-200; echo '~~~'; } >> "$OUT"
+          done
+          cd "$GITHUB_WORKSPACE"
+          { echo "### ios/mw3.entitlements"; echo '~~~'; cat ios/mw3.entitlements 2>&1 | head -30; echo '~~~'; } >> "$OUT"
 
-  devicetest:
+  devicetest2:
     runs-on: macos-15-intel
     steps:
-      - name: Bangun aplikasi uji
+      - name: Bangun aplikasi uji 2
         shell: bash
         run: |
           set -e
           mkdir -p t && cd t
 
-          cat > game_undef.c <<'EOF'
-          extern int sub_A(void);
-          __attribute__((weak)) int sub_B(void) { return 2; }
-          int call_A_direct(void) { return sub_A(); }
-          int call_B_direct(void) { return sub_B(); }
-          int (*table[2])(void) = { sub_A, sub_B };
-          int call_A_table(void) { return table[0](); }
-          EOF
-
           cat > main.m <<'EOF'
           #import <UIKit/UIKit.h>
-          #include <dlfcn.h>
           #include <errno.h>
           #include <stdarg.h>
           #include <string.h>
@@ -58,8 +55,6 @@ jobs:
           #ifndef MAP_NORESERVE
           #define MAP_NORESERVE 0
           #endif
-
-          __attribute__((visibility("default"), used)) int sub_A(void) { return 100; }
 
           static FILE* g_f = NULL;
           static UITextView* g_tv = nil;
@@ -76,65 +71,73 @@ jobs:
               });
           }
 
+          static void Footprint(const char* tag)
+          {
+              task_vm_info_data_t info;
+              mach_msg_type_number_t cnt = TASK_VM_INFO_COUNT;
+              if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &cnt) == KERN_SUCCESS)
+                  L(@"  [%s] footprint %llu MB | sisa batas %llu MB | available %zu MB", tag,
+                    (unsigned long long)(info.phys_footprint >> 20),
+                    (unsigned long long)(info.limit_bytes_remaining >> 20),
+                    (size_t)(os_proc_available_memory() >> 20));
+              else
+                  L(@"  [%s] task_info gagal", tag);
+          }
+
           static void RunTests(void)
           {
-              L(@"== Tes 1: hook lewat dynamic_lookup ==");
-              NSString* path = [[[NSBundle mainBundle] privateFrameworksPath] stringByAppendingPathComponent:@"libgame.dylib"];
-              void* h = dlopen(path.UTF8String, RTLD_NOW | RTLD_LOCAL);
-              if (!h) {
-                  const char* e = dlerror();
-                  L(@"  dlopen gagal: %s", e ? e : "?");
-              } else {
-                  int (*a)(void) = (int (*)(void))dlsym(h, "call_A_direct");
-                  int (*b)(void) = (int (*)(void))dlsym(h, "call_B_direct");
-                  int (*t)(void) = (int (*)(void))dlsym(h, "call_A_table");
-                  if (a && b && t) L(@"  call_A_direct=%d call_B_direct=%d call_A_table=%d (harap 100 2 100)", a(), b(), t());
-                  else L(@"  dlsym gagal");
-              }
+              L(@"== Info awal ==");
+              Footprint("awal");
 
-              L(@"== Tes 2: reservasi ruang alamat ==");
-              L(@"  os_proc_available_memory: %zu MB", (size_t)(os_proc_available_memory() >> 20));
-              unsigned long long gib[] = {1, 4, 8, 16, 32};
+              L(@"== Tes A: batas ruang alamat ==");
+              unsigned long long gib[] = {4, 5, 6, 7, 8};
               for (int i = 0; i < 5; i++) {
                   size_t n = (size_t)(gib[i] << 30);
                   void* p = mmap(NULL, n, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
-                  if (p == MAP_FAILED) L(@"  %llu GiB PROT_NONE: GAGAL errno=%d (%s)", gib[i], errno, strerror(errno));
-                  else { L(@"  %llu GiB PROT_NONE: berhasil", gib[i]); munmap(p, n); }
+                  if (p == MAP_FAILED) L(@"  satu blok %llu GiB: GAGAL errno=%d", gib[i], errno);
+                  else { L(@"  satu blok %llu GiB: berhasil", gib[i]); munmap(p, n); }
               }
+              void* chunks[40];
+              int nc = 0;
+              for (int i = 0; i < 40; i++) {
+                  void* p = mmap(NULL, (size_t)1 << 30, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+                  if (p == MAP_FAILED) { L(@"  blok 1 GiB berhasil %d kali, lalu gagal errno=%d", nc, errno); break; }
+                  chunks[nc++] = p;
+              }
+              if (nc == 40) L(@"  40 blok 1 GiB (40 GiB total) semua berhasil");
+              for (int i = 0; i < nc; i++) munmap(chunks[i], (size_t)1 << 30);
 
-              L(@"== Tes 3: bank fisik 512 MB, dua pemetaan ==");
-              memory_object_size_t sz = 512ULL << 20;
-              mach_port_t entry = MACH_PORT_NULL;
-              kern_return_t kr = mach_make_memory_entry_64(mach_task_self(), &sz, 0,
-                  VM_PROT_READ | VM_PROT_WRITE | MAP_MEM_NAMED_CREATE, &entry, MACH_PORT_NULL);
-              L(@"  membuat entry: kr=%d", kr);
-              if (kr == KERN_SUCCESS) {
-                  vm_address_t a1 = 0, a2 = 0;
-                  kern_return_t k1 = vm_map(mach_task_self(), &a1, sz, 0, VM_FLAGS_ANYWHERE, entry, 0, FALSE,
-                      VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
-                  kern_return_t k2 = vm_map(mach_task_self(), &a2, sz, 0, VM_FLAGS_ANYWHERE, entry, 0, FALSE,
-                      VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
-                  L(@"  vm_map 1: kr=%d | vm_map 2: kr=%d", k1, k2);
-                  if (k1 == KERN_SUCCESS && k2 == KERN_SUCCESS) {
-                      *(volatile int*)a1 = 12345;
-                      L(@"  tulis lewat pemetaan 1, baca lewat 2: %d (harap 12345)", *(volatile int*)a2);
+              L(@"== Tes B: bank 512 MB di alamat tetap dalam reservasi 4 GiB ==");
+              size_t span = (size_t)4 << 30;
+              uint8_t* base = (uint8_t*)mmap(NULL, span, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+              if (base == (uint8_t*)MAP_FAILED) {
+                  L(@"  reservasi 4 GiB gagal errno=%d", errno);
+              } else {
+                  memory_object_size_t sz = 512ULL << 20;
+                  mach_port_t entry = MACH_PORT_NULL;
+                  kern_return_t kr = mach_make_memory_entry_64(mach_task_self(), &sz, 0,
+                      VM_PROT_READ | VM_PROT_WRITE | MAP_MEM_NAMED_CREATE, &entry, MACH_PORT_NULL);
+                  L(@"  membuat entry: kr=%d", kr);
+                  if (kr == KERN_SUCCESS) {
+                      vm_address_t a1 = (vm_address_t)base + (256ULL << 20);
+                      vm_address_t a2 = (vm_address_t)base + (2048ULL << 20);
+                      kern_return_t k1 = vm_map(mach_task_self(), &a1, sz, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, entry, 0, FALSE,
+                          VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
+                      kern_return_t k2 = vm_map(mach_task_self(), &a2, sz, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, entry, 0, FALSE,
+                          VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
+                      L(@"  vm_map tetap 1: kr=%d | 2: kr=%d", k1, k2);
+                      if (k1 == KERN_SUCCESS && k2 == KERN_SUCCESS) {
+                          *(volatile int*)a1 = 4242;
+                          L(@"  tulis lewat alamat 1, baca lewat 2: %d (harap 4242)", *(volatile int*)a2);
+                          int m1 = mprotect((void*)a1, 16384, PROT_READ);
+                          int m2 = mprotect((void*)a1, 16384, PROT_READ | PROT_WRITE);
+                          L(@"  mprotect baca-saja: %d | kembali tulis: %d (harap 0 0)", m1, m2);
+                          Footprint("sebelum isi bank");
+                          memset((void*)a1, 1, (size_t)sz);
+                          Footprint("setelah isi bank 512 MB");
+                      }
                   }
               }
-
-              L(@"== Tes 4: sentuh memori bertahap (aplikasi bisa tertutup sendiri) ==");
-              size_t chunk = 256ULL << 20, total = 0;
-              void* blocks[16];
-              int nb = 0;
-              for (int i = 0; i < 16; i++) {
-                  void* p = mmap(NULL, chunk, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-                  if (p == MAP_FAILED) { L(@"  mmap gagal setelah %zu MB (errno=%d)", total >> 20, errno); break; }
-                  arc4random_buf(p, chunk);
-                  blocks[nb++] = p;
-                  total += chunk;
-                  L(@"  tersentuh %zu MB | sisa menurut sistem %zu MB", total >> 20, (size_t)(os_proc_available_memory() >> 20));
-                  [NSThread sleepForTimeInterval:0.3];
-              }
-              for (int i = 0; i < nb; i++) munmap(blocks[i], chunk);
               L(@"== Selesai semua tes ==");
           }
 
@@ -160,12 +163,9 @@ jobs:
 
               NSString* docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
               NSString* log = [docs stringByAppendingPathComponent:@"log.txt"];
-              NSString* prev = [docs stringByAppendingPathComponent:@"log_prev.txt"];
               NSString* old = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil];
               if (old.length) {
                   g_tv.text = [NSString stringWithFormat:@"=== SESI SEBELUMNYA ===\n%@\n=== SESI INI ===\n", old];
-                  [[NSFileManager defaultManager] removeItemAtPath:prev error:nil];
-                  [[NSFileManager defaultManager] moveItemAtPath:log toPath:prev error:nil];
               }
               g_f = fopen(log.UTF8String, "w");
 
@@ -187,9 +187,9 @@ jobs:
           <plist version="1.0">
           <dict>
             <key>CFBundleExecutable</key><string>MWTest</string>
-            <key>CFBundleIdentifier</key><string>com.example.mwtest</string>
-            <key>CFBundleName</key><string>MWTest</string>
-            <key>CFBundleDisplayName</key><string>MW Tes</string>
+            <key>CFBundleIdentifier</key><string>BUNDLEID</string>
+            <key>CFBundleName</key><string>MWTest2</string>
+            <key>CFBundleDisplayName</key><string>MW Tes 2</string>
             <key>CFBundleVersion</key><string>1</string>
             <key>CFBundleShortVersionString</key><string>1.0</string>
             <key>CFBundlePackageType</key><string>APPL</string>
@@ -202,22 +202,48 @@ jobs:
           </plist>
           EOF
 
-          CC="xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0"
-          $CC -dynamiclib -o libgame.dylib game_undef.c -install_name @rpath/libgame.dylib -Wl,-undefined,dynamic_lookup
-          $CC -fobjc-arc -o MWTest main.m -framework UIKit -framework Foundation -Wl,-export_dynamic
+          cat > ent.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.developer.kernel.increased-memory-limit</key><true/>
+            <key>com.apple.developer.kernel.extended-virtual-addressing</key><true/>
+          </dict>
+          </plist>
+          EOF
 
-          rm -rf Payload
-          mkdir -p Payload/MWTest.app/Frameworks
-          cp MWTest Info.plist Payload/MWTest.app/
-          cp libgame.dylib Payload/MWTest.app/Frameworks/
-          zip -qry MWTest.ipa Payload
-          ls -la MWTest.ipa
+          CC="xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0"
+          $CC -fobjc-arc -o MWTest main.m -framework UIKit -framework Foundation
+
+          make_ipa() {
+            name="$1"
+            bid="$2"
+            ent="$3"
+            rm -rf "P_$name"
+            mkdir -p "P_$name/Payload/MWTest.app"
+            cp MWTest "P_$name/Payload/MWTest.app/"
+            sed "s/BUNDLEID/$bid/" Info.plist > "P_$name/Payload/MWTest.app/Info.plist"
+            if [ "$ent" = yes ]; then
+              codesign -f -s - --entitlements ent.plist "P_$name/Payload/MWTest.app" || echo "codesign gagal"
+            fi
+            (cd "P_$name" && zip -qry "../MWTest2-$name.ipa" Payload)
+          }
+          make_ipa plain com.example.mwtest2 no
+          make_ipa ent com.example.mwtest2ent yes
+          ls -la MWTest2-*.ipa
+
           {
-            echo "## Aplikasi uji perangkat"
-            echo "IPA dibuat: $(stat -f%z MWTest.ipa) byte. Unduh dari bagian Artifacts di bawah halaman ini."
+            echo "## Aplikasi uji 2"
+            echo "Dua IPA dibuat: plain (tanpa entitlement) dan ent (dengan entitlement memori). Unduh dari Artifacts."
+            echo '~~~'
+            codesign -d --entitlements :- "P_ent/Payload/MWTest.app" 2>&1 | head -12
+            echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MWTest-ipa
-          path: t/MWTest.ipa
+          name: MWTest2
+          path: |
+            t/MWTest2-plain.ipa
+            t/MWTest2-ent.ipa

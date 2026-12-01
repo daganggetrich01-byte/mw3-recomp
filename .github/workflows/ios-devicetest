@@ -1,0 +1,223 @@
+name: ios-devicetest
+on:
+  workflow_dispatch:
+
+jobs:
+  macros:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cetak definisi macro PPC
+        shell: bash
+        run: |
+          set +e
+          OUT="$GITHUB_STEP_SUMMARY"
+          git clone --depth 1 https://github.com/hedge-dev/XenonRecomp.git "$RUNNER_TEMP/xr" > /dev/null 2>&1
+          H=$(find "$RUNNER_TEMP/xr" -name ppc_context.h | head -1)
+          {
+            echo "## Definisi macro PPC"
+            echo '~~~'
+            grep -nE 'define +PPC_(WEAK_)?FUNC|define +PPC_FUNC_IMPL|define +PPC_EXTERN' "$H" | cut -c1-200
+            echo "-----"
+            grep -rnE 'PPC_WEAK_FUNC|PPC_FUNC_IMPL' "$RUNNER_TEMP/xr/XenonRecomp" --include='*.cpp' | head -10 | cut -c1-200
+            echo "-----"
+            grep -nE 'weak|WEAK' patches/xenonrecomp-mw2.patch | head -10 | cut -c1-200
+            echo '~~~'
+          } >> "$OUT"
+
+  devicetest:
+    runs-on: macos-15-intel
+    steps:
+      - name: Bangun aplikasi uji
+        shell: bash
+        run: |
+          set -e
+          mkdir -p t && cd t
+
+          cat > game_undef.c <<'EOF'
+          extern int sub_A(void);
+          __attribute__((weak)) int sub_B(void) { return 2; }
+          int call_A_direct(void) { return sub_A(); }
+          int call_B_direct(void) { return sub_B(); }
+          int (*table[2])(void) = { sub_A, sub_B };
+          int call_A_table(void) { return table[0](); }
+          EOF
+
+          cat > main.m <<'EOF'
+          #import <UIKit/UIKit.h>
+          #include <dlfcn.h>
+          #include <errno.h>
+          #include <stdarg.h>
+          #include <string.h>
+          #include <sys/mman.h>
+          #include <unistd.h>
+          #include <mach/mach.h>
+          #include <mach/memory_object_types.h>
+          #include <os/proc.h>
+
+          #ifndef MAP_NORESERVE
+          #define MAP_NORESERVE 0
+          #endif
+
+          __attribute__((visibility("default"), used)) int sub_A(void) { return 100; }
+
+          static FILE* g_f = NULL;
+          static UITextView* g_tv = nil;
+
+          static void L(NSString* fmt, ...)
+          {
+              va_list ap;
+              va_start(ap, fmt);
+              NSString* s = [[NSString alloc] initWithFormat:fmt arguments:ap];
+              va_end(ap);
+              if (g_f) { fputs([s UTF8String], g_f); fputs("\n", g_f); fflush(g_f); fsync(fileno(g_f)); }
+              dispatch_async(dispatch_get_main_queue(), ^{
+                  g_tv.text = [g_tv.text stringByAppendingFormat:@"%@\n", s];
+              });
+          }
+
+          static void RunTests(void)
+          {
+              L(@"== Tes 1: hook lewat dynamic_lookup ==");
+              NSString* path = [[[NSBundle mainBundle] privateFrameworksPath] stringByAppendingPathComponent:@"libgame.dylib"];
+              void* h = dlopen(path.UTF8String, RTLD_NOW | RTLD_LOCAL);
+              if (!h) {
+                  const char* e = dlerror();
+                  L(@"  dlopen gagal: %s", e ? e : "?");
+              } else {
+                  int (*a)(void) = (int (*)(void))dlsym(h, "call_A_direct");
+                  int (*b)(void) = (int (*)(void))dlsym(h, "call_B_direct");
+                  int (*t)(void) = (int (*)(void))dlsym(h, "call_A_table");
+                  if (a && b && t) L(@"  call_A_direct=%d call_B_direct=%d call_A_table=%d (harap 100 2 100)", a(), b(), t());
+                  else L(@"  dlsym gagal");
+              }
+
+              L(@"== Tes 2: reservasi ruang alamat ==");
+              L(@"  os_proc_available_memory: %zu MB", (size_t)(os_proc_available_memory() >> 20));
+              unsigned long long gib[] = {1, 4, 8, 16, 32};
+              for (int i = 0; i < 5; i++) {
+                  size_t n = (size_t)(gib[i] << 30);
+                  void* p = mmap(NULL, n, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+                  if (p == MAP_FAILED) L(@"  %llu GiB PROT_NONE: GAGAL errno=%d (%s)", gib[i], errno, strerror(errno));
+                  else { L(@"  %llu GiB PROT_NONE: berhasil", gib[i]); munmap(p, n); }
+              }
+
+              L(@"== Tes 3: bank fisik 512 MB, dua pemetaan ==");
+              memory_object_size_t sz = 512ULL << 20;
+              mach_port_t entry = MACH_PORT_NULL;
+              kern_return_t kr = mach_make_memory_entry_64(mach_task_self(), &sz, 0,
+                  VM_PROT_READ | VM_PROT_WRITE | MAP_MEM_NAMED_CREATE, &entry, MACH_PORT_NULL);
+              L(@"  membuat entry: kr=%d", kr);
+              if (kr == KERN_SUCCESS) {
+                  vm_address_t a1 = 0, a2 = 0;
+                  kern_return_t k1 = vm_map(mach_task_self(), &a1, sz, 0, VM_FLAGS_ANYWHERE, entry, 0, FALSE,
+                      VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
+                  kern_return_t k2 = vm_map(mach_task_self(), &a2, sz, 0, VM_FLAGS_ANYWHERE, entry, 0, FALSE,
+                      VM_PROT_READ | VM_PROT_WRITE, VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_NONE);
+                  L(@"  vm_map 1: kr=%d | vm_map 2: kr=%d", k1, k2);
+                  if (k1 == KERN_SUCCESS && k2 == KERN_SUCCESS) {
+                      *(volatile int*)a1 = 12345;
+                      L(@"  tulis lewat pemetaan 1, baca lewat 2: %d (harap 12345)", *(volatile int*)a2);
+                  }
+              }
+
+              L(@"== Tes 4: sentuh memori bertahap (aplikasi bisa tertutup sendiri) ==");
+              size_t chunk = 256ULL << 20, total = 0;
+              void* blocks[16];
+              int nb = 0;
+              for (int i = 0; i < 16; i++) {
+                  void* p = mmap(NULL, chunk, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+                  if (p == MAP_FAILED) { L(@"  mmap gagal setelah %zu MB (errno=%d)", total >> 20, errno); break; }
+                  arc4random_buf(p, chunk);
+                  blocks[nb++] = p;
+                  total += chunk;
+                  L(@"  tersentuh %zu MB | sisa menurut sistem %zu MB", total >> 20, (size_t)(os_proc_available_memory() >> 20));
+                  [NSThread sleepForTimeInterval:0.3];
+              }
+              for (int i = 0; i < nb; i++) munmap(blocks[i], chunk);
+              L(@"== Selesai semua tes ==");
+          }
+
+          @interface AD : UIResponder <UIApplicationDelegate>
+          @property (strong) UIWindow* window;
+          @end
+
+          @implementation AD
+          - (BOOL)application:(UIApplication*)app didFinishLaunchingWithOptions:(NSDictionary*)o
+          {
+              self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+              UIViewController* vc = [UIViewController new];
+              g_tv = [[UITextView alloc] initWithFrame:vc.view.bounds];
+              g_tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+              g_tv.editable = NO;
+              g_tv.backgroundColor = UIColor.blackColor;
+              g_tv.textColor = UIColor.greenColor;
+              g_tv.font = [UIFont fontWithName:@"Menlo" size:11];
+              g_tv.textContainerInset = UIEdgeInsetsMake(50, 8, 20, 8);
+              [vc.view addSubview:g_tv];
+              self.window.rootViewController = vc;
+              [self.window makeKeyAndVisible];
+
+              NSString* docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
+              NSString* log = [docs stringByAppendingPathComponent:@"log.txt"];
+              NSString* prev = [docs stringByAppendingPathComponent:@"log_prev.txt"];
+              NSString* old = [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil];
+              if (old.length) {
+                  g_tv.text = [NSString stringWithFormat:@"=== SESI SEBELUMNYA ===\n%@\n=== SESI INI ===\n", old];
+                  [[NSFileManager defaultManager] removeItemAtPath:prev error:nil];
+                  [[NSFileManager defaultManager] moveItemAtPath:log toPath:prev error:nil];
+              }
+              g_f = fopen(log.UTF8String, "w");
+
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                             dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ RunTests(); });
+              return YES;
+          }
+          @end
+
+          int main(int argc, char* argv[])
+          {
+              @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass([AD class])); }
+          }
+          EOF
+
+          cat > Info.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key><string>MWTest</string>
+            <key>CFBundleIdentifier</key><string>com.example.mwtest</string>
+            <key>CFBundleName</key><string>MWTest</string>
+            <key>CFBundleDisplayName</key><string>MW Tes</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+            <key>MinimumOSVersion</key><string>16.0</string>
+            <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+            <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+            <key>UILaunchScreen</key><dict/>
+          </dict>
+          </plist>
+          EOF
+
+          CC="xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0"
+          $CC -dynamiclib -o libgame.dylib game_undef.c -install_name @rpath/libgame.dylib -Wl,-undefined,dynamic_lookup
+          $CC -fobjc-arc -o MWTest main.m -framework UIKit -framework Foundation -Wl,-export_dynamic
+
+          rm -rf Payload
+          mkdir -p Payload/MWTest.app/Frameworks
+          cp MWTest Info.plist Payload/MWTest.app/
+          cp libgame.dylib Payload/MWTest.app/Frameworks/
+          zip -qry MWTest.ipa Payload
+          ls -la MWTest.ipa
+          {
+            echo "## Aplikasi uji perangkat"
+            echo "IPA dibuat: $(stat -f%z MWTest.ipa) byte. Unduh dari bagian Artifacts di bawah halaman ini."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MWTest-ipa
+          path: t/MWTest.ipa

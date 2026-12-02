@@ -60,6 +60,25 @@ jobs:
           #include <ppc_context.h>
           EOT
 
+          # Jika ppc_context.h asli tidak mendefinisikan PPCFunc / PPCFuncMapping,
+          # lengkapi di sini (hanya bila PPCContext ada, dan hanya yang belum ada).
+          {
+            echo "PPC_H: $PPC_H"
+            ls "$PPC_DIR" | head -20
+            grep -n -E "PPCFunc|PPCFuncMapping|struct PPCContext" "$PPC_DIR"/*.h | head -20
+          } > ppcinfo.txt 2>&1
+          if grep -q "struct PPCContext" "$PPC_DIR"/*.h; then
+            if ! grep -q -E "(typedef|using)[^;]*PPCFunc" "$PPC_DIR"/*.h; then
+              echo 'using PPCFunc = void(PPCContext& __restrict__ ctx, uint8_t* base);' >> "$STUBS/ppc_recomp_shared.h"
+              echo "ditambahkan: PPCFunc" >> ppcinfo.txt
+            fi
+            if ! grep -q "struct PPCFuncMapping" "$PPC_DIR"/*.h; then
+              echo 'struct PPCFuncMapping { size_t guest; PPCFunc* host; };' >> "$STUBS/ppc_recomp_shared.h"
+              echo 'extern PPCFuncMapping PPCFuncMappings[];' >> "$STUBS/ppc_recomp_shared.h"
+              echo "ditambahkan: PPCFuncMapping" >> ppcinfo.txt
+            fi
+          fi
+
           FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=8 -Wall
                  -Wno-unused-function -Wno-unused-variable
                  -I"$STUBS" -I"$PPC_DIR" -I"$RUNNER_TEMP/vh/include" -I"$RUNNER_TEMP/sdl/include"
@@ -90,6 +109,10 @@ jobs:
             echo "## Resultado ios-syntax"
             echo '~~~'
             cat result.txt
+            echo '~~~'
+            echo "### Header PPC"
+            echo '~~~'
+            cat ppcinfo.txt
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status

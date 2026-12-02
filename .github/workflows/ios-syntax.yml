@@ -36,7 +36,13 @@ jobs:
             PPC_H=$(find "$RUNNER_TEMP/xr" -name ppc_context.h | head -1)
           fi
           PPC_DIR=$(dirname "$PPC_H")
-          GUARD=$(grep -m1 -E '^#ifndef' "$PPC_H" | awk '{print $2}')
+          # Penjaga yang dicek tepat sebelum "#error ... must be included":
+          # bukan #ifndef pertama di berkas, yang bisa penjaga include-nya sendiri.
+          ERRLN=$(grep -n 'ppc_config.h must be included' "$PPC_H" | head -1 | cut -d: -f1)
+          GUARD=""
+          if [ -n "$ERRLN" ]; then
+            GUARD=$(head -n "$ERRLN" "$PPC_H" | grep -E '^#ifndef' | tail -1 | awk '{print $2}')
+          fi
           if [ -z "$GUARD" ]; then GUARD=PPC_CONFIG_H_INCLUDED; fi
 
           git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git "$RUNNER_TEMP/vh" > /dev/null 2>&1
@@ -87,6 +93,18 @@ jobs:
           for d in third_party/*/include third_party/*; do
             if [ -d "$d" ]; then FLAGS+=(-I"$d"); fi
           done
+
+          printf '#include <ppc_recomp_shared.h>\nPPCContext c; PPCFunc* f; PPCFuncMapping m;\n' > "$RUNNER_TEMP/probe.cpp"
+          xcrun clang++ "${FLAGS[@]}" -H "$RUNNER_TEMP/probe.cpp" > probe_raw.txt 2>&1
+          {
+            echo "guard: $GUARD (ERRLN=$ERRLN)"
+            echo "-- cabecalho do ppc_context.h"
+            grep -n -E '^#(pragma|ifndef|ifdef|if |error|define PPC_CONFIG)' "$PPC_H" | head -12
+            echo "-- probe: berkas ppc yang ikut ter-include"
+            grep -E 'ppc_(config|context|recomp_shared)\.h' probe_raw.txt | head -6
+            echo "-- probe: error"
+            grep -E 'error' probe_raw.txt | head -6
+          } >> ppcinfo.txt
 
           FILES="runtime/platform.cpp runtime/guest_memory.cpp runtime/crash.cpp runtime/online/steam_apple.cpp
                  runtime/gpu/vulkan/loader.cpp runtime/gpu/vulkan/presenter.cpp runtime/install/install.cpp runtime/main.cpp"

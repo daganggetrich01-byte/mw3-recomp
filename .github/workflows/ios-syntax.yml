@@ -1,35 +1,95 @@
 name: ios-syntax
+# Terapkan patch fase 1 dan 2, lalu kompilasi (sintaks saja) berkas runtime yang
+# punya cabang Apple terhadap SDK iOS asli. Tanpa ISO, tanpa IPA.
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
   syntax:
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Terapkan patch fase 1 ke kode terbaru
+      - name: Terapkan patch fase 1 dan 2
         shell: bash
         run: |
-          if ! git apply --3way --whitespace=nowarn ios/phase1-modified.patch; then
-            echo "Patch tidak cocok dengan kode terbaru; perlu dibuat ulang."
-            exit 1
-          fi
+          for p in ios/phase1-modified.patch ios/phase2-modified.patch; do
+            if [ -f "$p" ]; then
+              echo "== $p"
+              git apply --3way --whitespace=nowarn "$p" || { echo "Patch $p tidak cocok; perlu dibuat ulang."; exit 1; }
+            fi
+          done
           git status --short
       - name: Kompilasi cabang Apple terhadap SDK iOS
         shell: bash
         run: |
+          set +e
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          STUBS="$RUNNER_TEMP/stubs"
+          mkdir -p "$STUBS"
+
+          PPC_H=$(find . -name ppc_context.h -not -path './.git/*' | head -1)
+          if [ -z "$PPC_H" ]; then
+            git clone --depth 1 https://github.com/hedge-dev/XenonRecomp.git "$RUNNER_TEMP/xr" > /dev/null 2>&1
+            PPC_H=$(find "$RUNNER_TEMP/xr" -name ppc_context.h | head -1)
+          fi
+          PPC_DIR=$(dirname "$PPC_H")
+          GUARD=$(grep -m1 -E '^#ifndef' "$PPC_H" | awk '{print $2}')
+          if [ -z "$GUARD" ]; then GUARD=PPC_CONFIG_H_INCLUDED; fi
+
+          git clone --depth 1 https://github.com/KhronosGroup/Vulkan-Headers.git "$RUNNER_TEMP/vh" > /dev/null 2>&1
+          git clone --depth 1 --branch release-3.2.8 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/sdl" > /dev/null 2>&1
+          git clone --depth 1 https://github.com/simd-everywhere/simde.git "$RUNNER_TEMP/simde" > /dev/null 2>&1
+
+          cat > "$STUBS/ppc_config.h" <<EOT
+          #pragma once
+          #ifndef $GUARD
+          #define $GUARD
+          #define PPC_IMAGE_BASE 0x82000000ull
+          #define PPC_IMAGE_SIZE 0x100000ull
+          #define PPC_CODE_BASE 0x82000000ull
+          #define PPC_CODE_SIZE 0x100000ull
+          #endif
+          EOT
+          cat > "$STUBS/ppc_recomp_shared.h" <<'EOT'
+          #pragma once
+          #include <stdint.h>
+          #include "ppc_config.h"
+          #include <ppc_context.h>
+          EOT
+
+          FLAGS=(-target arm64-apple-ios16.0 -isysroot "$SDK" -std=c++20 -fsyntax-only -ferror-limit=8 -Wall
+                 -Wno-unused-function -Wno-unused-variable
+                 -I"$STUBS" -I"$PPC_DIR" -I"$RUNNER_TEMP/vh/include" -I"$RUNNER_TEMP/sdl/include"
+                 -I"$RUNNER_TEMP/simde/simde" -Iruntime
+                 -DMW2_USE_SDL=1 -DMW2_HAVE_VULKAN=1 -DMW2_XEX_SHA256_SP='"0"')
+          for d in third_party/*/include third_party/*; do
+            if [ -d "$d" ]; then FLAGS+=(-I"$d"); fi
+          done
+
+          FILES="runtime/platform.cpp runtime/guest_memory.cpp runtime/crash.cpp runtime/online/steam_apple.cpp
+                 runtime/gpu/vulkan/loader.cpp runtime/gpu/vulkan/presenter.cpp runtime/install/install.cpp runtime/main.cpp"
           status=0
-          for f in runtime/platform.cpp runtime/guest_memory.cpp runtime/crash.cpp runtime/online/steam_apple.cpp; do
+          : > result.txt
+          for f in $FILES; do
             echo "=================== $f"
-            if ! xcrun clang++ -target arm64-apple-ios16.0 -isysroot "$SDK" \
-                 -std=c++20 -fsyntax-only -Iruntime -Iios/ci-stubs \
-                 -Wall -Wno-unused-function -Wno-unused-variable "$f"; then
+            out=$(xcrun clang++ "${FLAGS[@]}" "$f" 2>&1)
+            rc=$?
+            echo "$out" | grep -E "error|warning" | head -10
+            if [ $rc -ne 0 ]; then
               status=1
+              echo "GAGAL: $f" >> result.txt
+              echo "$out" | grep -E "error" | head -6 | sed "s#$RUNNER_TEMP/##" | cut -c1-220 | sed 's/^/    /' >> result.txt
+            else
+              echo "OK: $f" >> result.txt
             fi
           done
+          {
+            echo "## Resultado ios-syntax"
+            echo '~~~'
+            cat result.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
           exit $status

@@ -1,0 +1,69 @@
+name: ios-runtime-build
+# Konfigurasi seluruh proyek untuk iPhone dalam mode "runtime saja"
+# (MW2_SPLIT=runtime, tanpa kode game) lalu kompilasi SELURUH runtime sebagai
+# objek terhadap SDK iOS. Tidak ada yang di-link atau dijalankan. Hanya jalan jika ditekan.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Terapkan patch fase 1, 2 dan 3
+        shell: bash
+        run: |
+          for p in ios/phase1-modified.patch ios/phase2-modified.patch ios/phase3-modified.patch; do
+            if [ -f "$p" ]; then
+              echo "== $p"
+              git apply --3way --whitespace=nowarn "$p" || { echo "Patch $p tidak cocok"; exit 1; }
+            fi
+          done
+      - name: Konfigurasi dan bangun runtime untuk iOS
+        shell: bash
+        run: |
+          set +e
+          brew install ninja > /dev/null 2>&1
+
+          cmake -S . -B build-ios -G Ninja \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -DMW2_TITLE=sp -DMW2_SPLIT=runtime > configure.log 2>&1
+          echo $? > configure.rc
+
+          if [ "$(cat configure.rc)" = "0" ]; then
+            cmake --build build-ios -- -k 0 > build.log 2>&1
+            echo $? > build.rc
+          else
+            echo "-" > build.rc
+            : > build.log
+          fi
+
+          {
+            echo "## Hasil ios-runtime-build"
+            echo "configure rc: $(cat configure.rc) | build rc: $(cat build.rc)"
+            echo "Target gagal (FAILED:): $(grep -c '^FAILED:' build.log)"
+            echo "Objek terkompilasi: $(find build-ios -name '*.o' 2>/dev/null | wc -l)"
+            echo "### Konfigurasi (baris penting)"
+            echo '~~~'
+            grep -E "Vulkan|SDL|Error|error|CMake Error|Warning \(dev\)" configure.log | head -12 | cut -c1-200
+            echo '~~~'
+            if [ "$(cat configure.rc)" != "0" ]; then
+              echo "### Akhir configure.log"
+              echo '~~~'
+              tail -n 30 configure.log | cut -c1-220
+              echo '~~~'
+            fi
+            echo "### Error (pertama)"
+            echo '~~~'
+            grep -E "error:|Undefined symbols|ld: |^FAILED:" build.log | sed "s#$GITHUB_WORKSPACE/##; s#$RUNNER_TEMP/##" | cut -c1-210 | head -40
+            echo '~~~'
+            echo "### Jenis error (terbanyak)"
+            echo '~~~'
+            grep -h "error:" build.log | sed -E 's/^[^ ]+: error: //' | sort | uniq -c | sort -rn | head -15 | cut -c1-190
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -n 30 build.log

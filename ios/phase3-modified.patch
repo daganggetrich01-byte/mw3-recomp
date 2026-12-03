@@ -1,0 +1,110 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4e815f1..7f54f48 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -160,8 +160,9 @@ option(MW3_LINK_PROBE "Link a diagnostic MW3 desktop executable after the compil
+ # so on an older one (runtime/cpu_level.cpp) rather than stopping on the first
+ # instruction it lacks.
+ set(MW2_X86_LEVEL "x86-64-v2" CACHE STRING "The -march the game is compiled for")
+-# An Android build is arm64 (cmake/android.cmake), where the level means nothing.
+-if(ANDROID)
++# An Android or iOS build is arm64 (cmake/android.cmake, cmake/ios.cmake), where
++# the level means nothing.
++if(ANDROID OR IOS)
+     set(MW2_ARCH_OPTIONS "")
+ else()
+     set(MW2_ARCH_OPTIONS "-march=${MW2_X86_LEVEL}")
+@@ -643,6 +644,10 @@ if(ANDROID)
+     # apply the update on the device after copying the disc.
+     list(APPEND RUNTIME_SOURCES "${CMAKE_SOURCE_DIR}/launcher/package.cpp")
+ endif()
++if(IOS)
++    # Its processor check is x86 only (__builtin_cpu_supports).
++    list(REMOVE_ITEM RUNTIME_SOURCES "${CMAKE_SOURCE_DIR}/runtime/cpu_level.cpp")
++endif()
+ if(ANDROID OR MW2_TITLE STREQUAL "awmp17" OR MW2_IS_BO3)
+     # XenonRecomp's patcher, which turns the disc's executables into the
+     # update's. Present when the tree was recompiled on this machine (build.sh
+@@ -707,6 +712,13 @@ if(ANDROID)
+     add_library(mw2 SHARED ${RUNTIME_SOURCES}
+         ${MW2_ONLINE_SOURCES}
+         "${MW2_PPC_DIR}/stubs_generated.cpp")
++elseif(IOS AND MW2_SPLIT STREQUAL "runtime")
++    # The runtime alone has no recompiled code to link with, and an iOS
++    # executable cannot leave symbols to a later dlopen as Android's library
++    # does: this is the compile check of the whole runtime (objects only).
++    add_library(mw2 OBJECT ${RUNTIME_SOURCES}
++        ${MW2_ONLINE_SOURCES}
++        "${MW2_PPC_DIR}/stubs_generated.cpp")
+ else()
+     add_executable(mw2 ${RUNTIME_SOURCES}
+         ${MW2_ONLINE_SOURCES}
+@@ -940,6 +952,8 @@ if(WIN32)
+     endif()
+ elseif(ANDROID)
+     include(cmake/android.cmake)
++elseif(IOS)
++    # Apple's linker has no --dynamic-list, and a bundle exports nothing.
+ else()
+     # The sub_XXXXXXXX guest functions exported so backtrace_symbols can name
+     # them, and nothing else (runtime/exports.list).
+@@ -984,11 +998,25 @@ elseif(ANDROID)
+     # this here keeps the Vulkan block below as it is.
+     set(Vulkan_FOUND TRUE)
+     set(Vulkan_LIBRARY "loaded at run time")
++elseif(IOS)
++    # No driver is linked here either: MoltenVK sits in the app's Frameworks
++    # folder and the loader finds it (runtime/gpu/vulkan/loader.cpp). Only the
++    # headers are needed.
++    include(FetchContent)
++    FetchContent_Declare(VulkanHeaders
++        GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git
++        GIT_TAG main
++        GIT_SHALLOW TRUE)
++    FetchContent_MakeAvailable(VulkanHeaders)
++    target_link_libraries(mw2 PRIVATE Vulkan::Headers)
++    target_compile_definitions(mw2 PRIVATE MW2_VULKAN_DYNAMIC=1)
++    set(Vulkan_FOUND TRUE)
++    set(Vulkan_LIBRARY "loaded at run time (MoltenVK)")
+ else()
+     find_package(Vulkan)
+ endif()
+ if(Vulkan_FOUND)
+-    if(NOT ANDROID)
++    if(NOT ANDROID AND NOT IOS)
+         target_link_libraries(mw2 PRIVATE Vulkan::Vulkan)
+     endif()
+     target_compile_definitions(mw2 PRIVATE MW2_HAVE_VULKAN=1)
+@@ -997,12 +1025,12 @@ else()
+     message(STATUS "Vulkan not found -- building without a window")
+ endif()
+ 
+-if(NOT WIN32 AND NOT ANDROID)
++if(NOT WIN32 AND NOT ANDROID AND NOT IOS)
+     target_link_libraries(mw2 PRIVATE pthread)
+ endif()
+ 
+ # The two tools below are for working on the renderer, on Linux.
+-if(NOT WIN32 AND NOT ANDROID)
++if(NOT WIN32 AND NOT ANDROID AND NOT IOS)
+ # ---- offline shader translation -------------------------------------------
+ # The translator has to live in the runtime, because the title hands the GPU
+ # microcode while it runs. Building it as a tool too gives a fast loop against
+@@ -1065,7 +1093,7 @@ endif()
+ # the disc's executables and is in no repository, so a CI runner has none of it
+ # (.github/workflows/tests.yml). Including it here is what keeps a local `ctest`
+ # running exactly what CI runs.
+-if(NOT ANDROID)
++if(NOT ANDROID AND NOT IOS)
+     add_subdirectory(tests)
+ endif()
+ 
+@@ -1074,7 +1102,7 @@ endif()
+ # executable with nothing beside it, like the game's: Dear ImGui on SDL's own
+ # renderer, the fonts as arrays, and XenonRecomp's patcher, which applies the
+ # title update, compiled in from its checkout.
+-if(MW2_USE_SDL)
++if(MW2_USE_SDL AND NOT IOS)
+     enable_language(C)
+     FetchContent_Declare(imgui
+         GIT_REPOSITORY https://github.com/ocornut/imgui.git
